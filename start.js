@@ -285,3 +285,9 @@ if ("serviceWorker" in navigator)
   navigator.serviceWorker
     .register("./sw.js", { updateViaCache: "none" })
     .catch(() => notify("Cache offline indisponível."));
+
+if (window.milleboxTest?.pilot) {
+  const banner = document.createElement("p");
+  banner.textContent = "Homologação • dados reais • links apenas para teste interno";
+  document.querySelector("main").prepend(banner);
+}

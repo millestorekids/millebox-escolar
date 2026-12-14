@@ -232,6 +232,11 @@ async function sync() {
       conflict = row;
       cloud = "Conflito • abra Configurações";
       return;
+    } else if (!row && window.milleboxTest?.pilot && !names.some(k => s[k].length)) {
+      box.pending = false;
+      cloud = "Sem versão V2 • recupere a V1 em Configurações";
+      persist();
+      return;
     } else if (box.pending) {
       const token = box.token,
         revision = box.revision + 1;
@@ -345,7 +350,9 @@ async function login(e) {
     if (
       !aiOnly &&
       !box.owner &&
-      !confirm("Vincular os dados deste navegador a esta conta?")
+      !confirm(window.milleboxTest?.pilot
+        ? "Homologação com Supabase real. Alterações serão sincronizadas. Não insira dados fictícios. Continuar?"
+        : "Vincular os dados deste navegador a esta conta?")
     )
       return;
     box.owner = result.user.id;
