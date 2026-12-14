@@ -774,3 +774,20 @@ fieldset[data-option] {
 #proposalText {
   width: 100%;
 }
+#buyOrders .buyRow {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.7rem;
+  border-bottom: 1px solid #d9e6ed;
+  cursor: pointer;
+}
+#buyOrders input {
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
+#buyOrders,
+#buySummary {
+  overflow-wrap: anywhere;
+}
