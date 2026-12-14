@@ -267,13 +267,20 @@ function showConflict() {
     : "";
 }
 function settings() {
+  return !URLBASE
+    ? panel(
+        "Homologação local",
+        "Login, sincronização e IA exigem configuração do Supabase de testes. Use somente dados fictícios.",
+      ) + backupSettings()
+    : panel(
+        "Conta Supabase",
+        session
+          ? `${esc(session.user.email)} <div>${button("Sincronizar agora", "sync")} ${button("Sair", "logout", "soft")} ${button("Recuperar versão 1 da nuvem", "old", "soft")}</div>`
+          : `<form id="login">${field("email", "E-mail", "", "email")}${field("password", "Senha", "", "password")}<button>Entrar</button></form>Entre novamente após fechar a página. Use um perfil de navegador por conta.`,
+      ) + backupSettings();
+}
+function backupSettings() {
   return (
-    panel(
-      "Conta Supabase",
-      session
-        ? `${esc(session.user.email)} <div>${button("Sincronizar agora", "sync")} ${button("Sair", "logout", "soft")} ${button("Recuperar versão 1 da nuvem", "old", "soft")}</div>`
-        : `<form id="login">${field("email", "E-mail", "", "email")}${field("password", "Senha", "", "password")}<button>Entrar</button></form>Entre novamente após fechar a página. Use um perfil de navegador por conta.`,
-    ) +
     '<div id="conflict"></div>' +
     panel(
       "Dados neste aparelho",

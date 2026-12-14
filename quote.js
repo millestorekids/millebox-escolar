@@ -12,16 +12,19 @@ function meter() {
   const { total, done, out, percent } = progress(list(), store());
   return `<strong>${percent}% concluído</strong> · ${total} itens<progress max=100 value="${percent}"></progress>${done - out} cotados · ${total - done} pendentes · ${out} indisponíveis`;
 }
+let query = "";
 function filtered() {
   const p = store(),
     m = position().mode;
-  return list().items.filter((i) =>
-    m === "Pendentes"
-      ? !answered(i, p)
-      : m === "Indisponíveis"
-        ? i.prices[p.id] === null
-        : true,
-  );
+  return list()
+    .items.filter((i) => i.name.toLowerCase().includes(query.toLowerCase()))
+    .filter((i) =>
+      m === "Pendentes"
+        ? !answered(i, p)
+        : m === "Indisponíveis"
+          ? i.prices[p.id] === null
+          : true,
+    );
 }
 function quote() {
   const l = list(),
@@ -35,14 +38,15 @@ function quote() {
  <div id=meter>${meter()}</div>
  <div class=bar>${select("mode", "Visualização", choices(["Item por item", "Lista completa", "Pendentes", "Indisponíveis"]), pos.mode, "data-switch")}
  ${button("Comparar", "go:11", "soft")} ${button("Pausar", "pause", "soft")}</div>
- ${!l.items.length ? button("Adicionar materiais", "items:" + l.id) : !a.length ? panel("Tudo em dia", "Nenhum item neste filtro.") : pos.mode === "Item por item" ? card(current) : a.map(card).join("")}</div>`;
+ <label>Buscar item<input type=search id=itemSearch value="${esc(query)}" placeholder="Ex.: caderno"></label>
+ ${!l.items.length ? button("Adicionar materiais", "items:" + l.id) : !a.length ? panel("Tudo em dia", "Nenhum item neste filtro.") : !query && pos.mode === "Item por item" ? card(current) : a.map(card).join("")}</div>`;
 }
 function card(i) {
   const p = store(),
     d = details(i, p),
     v = i.prices[p.id],
     n = list().items.indexOf(i);
-  const single = position().mode === "Item por item";
+  const single = !query && position().mode === "Item por item";
   return `<section data-item="${i.id}"><small>ITEM ${n + 1} DE ${list().items.length}</small><h2>${i.qty} ${esc(i.unit)} × ${esc(i.name)}</h2>
  ${Object.entries(itemFields)
    .filter(([k]) => k !== "unit" && i[k])

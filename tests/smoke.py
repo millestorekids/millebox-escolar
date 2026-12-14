@@ -27,7 +27,7 @@ def launch(width=390):
     c=w.chromium.launch_persistent_context(profile,executable_path='/usr/bin/chromium',
                                           viewport={'width':width,'height':844})
     c.expose_function('mockApi',mock)
-    c.add_init_script("""window.fetch=async (url,opts={})=>{
+    c.add_init_script("""window.milleboxTest={url:'https://mock.invalid',key:'mock'};window.fetch=async (url,opts={})=>{
         if(!navigator.onLine)throw Error("offline");
         const data=await window.mockApi(new URL(url).pathname,opts.body||null);
         return Response.json(data);
@@ -63,6 +63,11 @@ with TemporaryDirectory() as profile, sync_playwright() as w:
     p.reload()
     click('go:2')
     assert p.locator('.wide').evaluate("b=>b.getBoundingClientRect().bottom < document.querySelector('aside').getBoundingClientRect().top")
+    p.fill('#itemSearch','ausente')
+    assert p.locator('[data-item]').count()==0
+    p.fill('#itemSearch','caneta')
+    assert p.locator('[data-item]').count()==3
+    p.fill('#itemSearch','')
     price('12,50')
     p.fill('[name=found]','Azul')
     p.fill('[name=price]','3,')

@@ -1,8 +1,8 @@
-const URLBASE = "https://jgscnjvsaekxzddyxjdh.supabase.co";
+const URLBASE = window.milleboxTest?.url || "";
 let session = null,
   timer = null,
   busy = false;
-const publishable = "sb_publishable_9GeVoz4DSvMF2MDTxLsSCQ_F1Yqtd73";
+const publishable = window.milleboxTest?.key || "";
 function headers() {
   return {
     apikey: publishable.trim(),
@@ -35,6 +35,7 @@ async function refresh() {
   await refreshing;
 }
 async function req(path, opts = {}) {
+  if (!URLBASE || !publishable) throw Error("Homologação local");
   if (!path.startsWith("/auth/")) await refresh();
   let r = await fetch(URLBASE + path, {
     signal: AbortSignal.timeout(60000),

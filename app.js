@@ -96,6 +96,7 @@ $("form").onsubmit = async (e) => {
   }
 };
 function go(n) {
+  query = "";
   page = Number(n);
   scrollTo(0, 0);
   render();

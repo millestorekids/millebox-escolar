@@ -4,7 +4,7 @@ create table public.millebox_versions (
  user_id uuid not null default auth.uid() references auth.users(id),
  revision bigint not null check (revision > 0),
  token uuid not null,
- payload jsonb not null check (payload->>'version' = '2'),
+ payload jsonb not null check (jsonb_typeof(payload) = 'object' and payload @> '{"version":2}'::jsonb),
  created_at timestamptz not null default now(),
  primary key (user_id, revision),
  unique(user_id,token)

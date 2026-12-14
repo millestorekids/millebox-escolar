@@ -36,6 +36,16 @@ document.addEventListener("click", async (e) => {
             prices: {},
           })),
         };
+        if (
+          list() &&
+          confirm(
+            "Adicionar os materiais à lista atual? Cancele para criar uma lista Bosque separada.",
+          )
+        ) {
+          list().items.push(...o.items);
+          save("Materiais Bosque adicionados");
+          break;
+        }
         s.lists.push(o);
         s.selected = o.id;
         save("Lista Bosque adicionada");
@@ -199,6 +209,12 @@ document.addEventListener("input", (e) => {
   const t = e.target,
     r = t.closest("[data-row]"),
     c = t.closest("[data-item]");
+  if (t.id === "itemSearch") {
+    query = t.value;
+    $("view").innerHTML = quote();
+    $("itemSearch").focus();
+    return;
+  }
   if (t.id === "bulk") t.setCustomValidity("");
   if (t.id === "search")
     document
@@ -223,6 +239,7 @@ document.addEventListener("change", async (e) => {
   if (c && ["price", "availability"].includes(t.name))
     historyEntry(find(list().items, c.dataset.item));
   if (t.hasAttribute("data-switch")) {
+    query = "";
     if (t.name === "mode") position().mode = t.value;
     else s[t.name] = t.value;
     save();

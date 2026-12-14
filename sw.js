@@ -1,9 +1,10 @@
-const cacheName = "millebox-shell-2.0.1";
+const cacheName = "millebox-shell-dev";
 const files = [
   "./",
   "./index.html",
   "./style.css",
   "./kit.svg",
+  "./config.js",
   "./api.js",
   "./app.js",
   "./data.js",
