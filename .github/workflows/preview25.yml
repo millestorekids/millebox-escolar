@@ -13,5 +13,7 @@ jobs:
           curl -LsS "$origin/entrar.html" -o index.html -w '::notice::Login HTTP %{http_code}\n'
           grep -q "smart.js" index.html || echo "::notice::Sem módulo no login"
           curl -LsS "$origin/smart.js" -o smart.js -w "::notice::JS HTTP %{http_code}\n"
+          python -c "import re; print('::notice::Título',re.findall(r'<title>(.*?)</title>',open('index.html').read())[:1])"
+          curl -sS "$origin/" -o /dev/null -w "::notice::HTTP inicial %{http_code}\n"
           grep -q 'function smartBudget' smart.js
           echo '::notice::Preview 2.5 acessível e simulador presente'
