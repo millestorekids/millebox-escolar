@@ -194,6 +194,8 @@ function receiveQuotes(rows) {
 let fetchingQuotes = false;
 async function pollQuotes() {
   if (
+    !storeReady ||
+    conflict ||
     fetchingQuotes ||
     !session ||
     !window.milleboxTest?.portalEnabled ||

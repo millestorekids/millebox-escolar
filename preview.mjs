@@ -38,6 +38,17 @@ if (!production && process.env.MB_TEST_URL) {
     choicesEnabled: true,
   });
 }
+if (production) throw Error("Preview da loja 005 não pode ser promovido");
+if (process.env.VERCEL_ENV === "preview") {
+  if (process.env.MB_TEST_URL) throw Error("Projeto de teste inesperado");
+  Object.assign(client, {
+    live005: true,
+    syncEnabled: true,
+    choicesEnabled: true,
+    portalEnabled: true,
+    parentsEnabled: false,
+  });
+}
 const config = "window.milleboxTest=" + JSON.stringify(client);
 const assets = [
   "style.css",
