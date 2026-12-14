@@ -19,16 +19,25 @@
     new TextEncoder().encode(secret),
   );
   const key = "mb-resposta:" + Array.from(new Uint8Array(digest)).join("-");
-  async function rpc(offers, conditions, started = false) {
-    const r = await fetch(config.url + "/rest/v1/rpc/mb_supplier_quote", {
-      method: "POST",
-      cache: "no-store",
-      referrerPolicy: "no-referrer",
-      redirect: "error",
-      headers: { apikey: config.key, "Content-Type": "application/json" },
-      body: JSON.stringify({ secret, offers, conditions, started }),
-      signal: AbortSignal.timeout(30000),
-    });
+  async function rpc(offers, conditions, started = false, proposals = []) {
+    const r = await fetch(
+      config.url +
+        "/rest/v1/rpc/" +
+        (proposals.length ? "mb_supplier_options" : "mb_supplier_quote"),
+      {
+        method: "POST",
+        cache: "no-store",
+        referrerPolicy: "no-referrer",
+        redirect: "error",
+        headers: { apikey: config.key, "Content-Type": "application/json" },
+        body: JSON.stringify(
+          proposals.length
+            ? { secret, offers, conditions, proposals }
+            : { secret, offers, conditions, started },
+        ),
+        signal: AbortSignal.timeout(30000),
+      },
+    );
     if (!r.ok) throw Error(r.status === 400 ? "invalid" : "network");
     const body = await r.json();
     if (body.error) throw Error(body.error);
@@ -97,6 +106,7 @@
     brand.value = saved.brand || "";
     alternative.value = saved.alternative || "";
     note.value = saved.note || "";
+    if (config.choicesEnabled) supplierOptions(card, n);
     $("materials").append(card);
     return {
       price,
@@ -204,6 +214,22 @@
     const offers = read(true),
       t = conditions();
     if (!form.reportValidity()) return;
+    let proposals = [];
+    if (config.choicesEnabled) {
+      try {
+        proposals = supplierValues(form);
+      } catch {
+        $("saved").textContent = "Confira descrições e preços das opções.";
+        return;
+      }
+      for (const v of proposals)
+        offers[v.index] ??= {
+          cents: v.cost,
+          alternative: "Variações para revisão",
+          brand: "",
+          note: "Conferir disponibilidade",
+        };
+    }
     if (!offers.some(Boolean) || !t.lead) {
       $("saved").textContent = "Responda ao menos um item e preencha o prazo.";
       return;
@@ -239,6 +265,15 @@
         "% · Validade " +
         t.valid.split("-").reverse().join("/"),
     );
+    for (const v of proposals)
+      add(
+        v.name +
+          " · " +
+          money(v.cost) +
+          " · " +
+          v.photos.length +
+          " foto(s) para revisão",
+      );
     add($("count").textContent);
     if (offers.includes(null))
       add(
@@ -250,7 +285,7 @@
       form.inert = true;
       $("saved").textContent = "Enviando…";
       try {
-        const sent = await rpc(offers, t);
+        const sent = await rpc(offers, t, false, proposals);
         if (!sent.answered) throw Error();
         closed();
       } catch (e) {

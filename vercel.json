@@ -8,6 +8,7 @@
     }
   ],
   "rewrites": [
+    { "source": "/escolhas", "destination": "/escolhas.html" },
     { "source": "/fornecedor", "destination": "/fornecedor.html" },
     { "source": "/pais", "destination": "/pais.html" },
     { "source": "/orcamento", "destination": "/orcamento.html" }

@@ -41,7 +41,7 @@ function quote() {
  <div class=bar>${select("mode", "Visualização", choices(["Item por item", "Lista completa", "Pendentes", "Cotados", "Indisponíveis"]), pos.mode, "data-switch")}
  ${button("Comparar", "go:11", "soft")} ${button("Pausar", "pause", "soft")} ${button("Excluir cotação", "removeQuote", "danger")}</div>
  <div class="grid"><label>Buscar item<input type=search id=itemSearch value="${esc(query)}" placeholder="Ex.: caderno"></label>${button("Solicitar por link", "requests", "soft requestButton")}</div><div id=results>
- ${!l.items.length ? button("Adicionar materiais", "items:" + l.id) : !a.length ? panel("Tudo em dia", "Nenhum item neste filtro.") : !query && pos.mode === "Item por item" ? card(current) : a.map(card).join("")}</div>${button("Consultar histórico e reaproveitar preços", "reuse", "soft")}</div>`;
+ ${!l.items.length ? button("Adicionar materiais", "items:" + l.id) : !a.length ? panel("Tudo em dia", "Nenhum item neste filtro.") : !query && pos.mode === "Item por item" ? card(current) : a.map(card).join("")}</div>${button("Consultar histórico e reaproveitar preços", "reuse", "soft")}${choicesOn() ? button("Revisar variações recebidas", "proposals") : ""}</div>`;
 }
 function card(i) {
   const p = store(),
@@ -62,6 +62,7 @@ function card(i) {
  ${button("Salvar e avançar →", "advance", "wide")}
  <div class=pair>${button("Não encontrado", "missing", "soft")}${button("Pular item", "skip", "soft")}</div>
  ${single ? `<div class=pair>${button("← Anterior", "prev", "soft")}${button("Próximo →", "next", "soft")}</div>` : ""}
+ ${button("Fotos e variações (" + variants(i).length + ")", "options:" + i.id, "soft")}
  <details><summary>Validade desta oferta</summary>${field("valid", "Válida até", d.valid, "date")}</details></section>`;
 }
 function lineTotal(i) {
