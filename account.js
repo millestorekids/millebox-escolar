@@ -57,7 +57,7 @@ function enterPanel() {
   go(0);
   if (session) {
     drawAvatar();
-    sync().then(pollQuotes);
+    sync().then(pollQuotes).then(sendPhotos);
   }
 }
 async function boot() {

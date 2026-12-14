@@ -18,6 +18,27 @@ const client = {
 };
 if (!/^sb_publishable_[a-zA-Z0-9_-]+$/.test(client.key))
   throw Error("Configuração pública inválida");
+// Em Preview, a integração completa só pode usar outro projeto.
+client.choicesEnabled =
+  production && client.parentsEnabled && client.portalEnabled &&
+  (process.env.MB_CHOICES_RELEASE ?? "choices-005") === "choices-005";
+if (!production && process.env.MB_TEST_URL) {
+  const { MB_TEST_URL: url, MB_TEST_PUBLIC_KEY: key } = process.env;
+  if (
+    url === client.url ||
+    !/^https:\/\/[a-z0-9]{20}\.supabase\.co$/.test(url) ||
+    !/^sb_publishable_[a-zA-Z0-9_-]+$/.test(key)
+  )
+    throw Error("Projeto de teste inválido");
+  Object.assign(client, {
+    url,
+    key,
+    syncEnabled: true,
+    portalEnabled: true,
+    parentsEnabled: true,
+    choicesEnabled: true,
+  });
+}
 const config = "window.milleboxTest=" + JSON.stringify(client);
 const assets = [
   "style.css",
@@ -30,10 +51,16 @@ const assets = [
   "quote.js",
   "sales.js",
   "account.js",
+  "product-image.js",
+  "variants.js",
+  "families.js",
   "start.js",
   "prices.js",
   "requests.js",
   "parents.js",
+  "escolhas.html",
+  "escolhas.js",
+  "supplier-options.js",
   "pais.html",
   "orcamento.html",
   "public.js",

@@ -21,6 +21,10 @@ for (const file of [
 ]) {
   await db.exec(fs.readFileSync("migrations/" + file + ".sql", "utf8"));
 }
+await db.exec(
+  "create schema storage;create table storage.buckets(id text,name text,public boolean,file_size_limit int,allowed_mime_types text[]);create table storage.objects(bucket_id text,name text);alter table storage.objects enable row level security;grant usage on schema storage to authenticated;grant select, insert on storage.objects to authenticated;",
+);
+await db.exec(fs.readFileSync("migrations/005_choices.sql", "utf8"));
 await db.exec(`insert into millebox_portal.managers values ('${a}');`);
 const setUser = async (user) =>
   db.exec(
@@ -130,6 +134,22 @@ for (const way of ["expiry", "revoke"]) {
 }
 for (let i = 0; i < 30; i++) await quote({ secret }).catch(() => {});
 await assert.rejects(quote({ secret }), /limit/);
+await setUser(a);
+await db.query("insert into storage.objects values('mb-products',$1)", [
+  a + "/" + crypto.randomUUID() + ".jpg",
+]);
+await setUser(b);
+assert.equal((await db.query("select * from storage.objects")).rows.length, 0);
+await assert.rejects(
+  db.query("insert into storage.objects values('mb-products',$1)", [
+    a + "/" + crypto.randomUUID() + ".jpg",
+  ]),
+);
+await setUser(crypto.randomUUID());
+await assert.rejects(db.query("select public.mb_choices_admin('list')"));
+await setUser();
+await assert.rejects(db.query("select public.mb_choices_admin('list')"));
+await assert.rejects(db.query("select * from millebox_portal.choice_orders"));
 console.log("SQL OK");
 
 await db.exec(
@@ -247,11 +267,33 @@ if (process.argv.includes("--bridge")) {
   for await (const line of readline.createInterface({ input: process.stdin })) {
     try {
       const { op, body } = JSON.parse(line);
-      const isAdmin = ["mb_admin_requests", "mb_manage_lists"].includes(op);
+      const isAdmin = [
+        "mb_admin_requests",
+        "mb_manage_lists",
+        "mb_choices_admin",
+      ].includes(op);
       await setUser(isAdmin ? a : null);
       console.log(
         JSON.stringify({
           data: await {
+            mb_choices_admin: (v) =>
+              one("select public.mb_choices_admin($1,$2) as answer", [
+                v.op,
+                JSON.stringify(v.payload),
+              ]),
+            mb_choices: (v) =>
+              one("select public.mb_choices($1,$2,$3) as answer", [
+                v.secret,
+                v.op,
+                JSON.stringify(v.payload),
+              ]),
+            mb_supplier_options: (v) =>
+              one("select public.mb_supplier_options($1,$2,$3,$4) as answer", [
+                v.secret,
+                JSON.stringify(v.offers),
+                JSON.stringify(v.conditions),
+                JSON.stringify(v.proposals),
+              ]),
             mb_admin_requests: admin,
             mb_supplier_quote: quote,
             mb_manage_lists: manage,

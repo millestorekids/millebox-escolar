@@ -112,6 +112,9 @@ function comparisonStores() {
   const l = list();
   return [
     ...stores(),
+    ...(l?.items.some((i) => usableVariants(i).some((v) => !v.supplier))
+      ? [unassigned]
+      : []),
     ...(l?.portalQuotes || [])
       .filter((q) => find(stores(), q.sourceId))
       .map((q) => {
@@ -327,6 +330,9 @@ function removeQuote(l, p) {
             (q) => q.id !== column,
           );
           eraseColumn(target, column);
+          for (const i of target.items)
+            if (i.variants)
+              i.variants = i.variants.filter((v) => v.request !== request);
           next.history = next.history.filter((h) => h.request !== request);
         }
       }, "Cotação excluída");
@@ -398,6 +404,9 @@ function removeSupplier(p) {
       return commitRemoval((next) => {
         for (const l of next.lists) {
           eraseColumn(l, p.id);
+          for (const i of l.items)
+            if (i.variants)
+              i.variants = i.variants.filter((v) => v.supplier !== p.id);
           for (const q of l.portalQuotes || [])
             if (q.sourceId === p.id) eraseColumn(l, q.id);
           if (l.portalQuotes)
