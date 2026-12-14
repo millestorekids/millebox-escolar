@@ -1,5 +1,5 @@
 const publicUrl = (route, secret) => {
-  const local = ["localhost", "127.0.0.1"].includes(location.hostname);
+  const local = ["localhost", "127.0.0.1"].includes(location.hostname) || (window.milleboxTest?.choicesEnabled && URLBASE!=="https://jgscnjvsaekxzddyxjdh.supabase.co");
   const url = new URL(
     local ? "./" + route + ".html" : "/" + route,
     local ? location.href : "https://escolar.millestorekids.com.br",

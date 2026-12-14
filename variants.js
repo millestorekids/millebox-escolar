@@ -1,0 +1,317 @@
+const choicesOn = () => window.milleboxTest?.choicesEnabled === true;
+const choicesAdmin = (op, payload = {}) =>
+  req("/rest/v1/rpc/mb_choices_admin", {
+    method: "POST",
+    body: JSON.stringify({ op, payload }),
+  });
+const variants = (i) => i.variants || [];
+const labelOption = (v) =>
+  [v.name, v.brand, v.model, v.color, v.theme].filter(Boolean).join(" · ");
+const unassigned = { id: "_variant", name: "Variações sem fornecedor" };
+function usableVariants(i) {
+  return variants(i).filter(
+    (v) =>
+      v.active &&
+      v.available &&
+      v.compatible &&
+      ["brand", "model", "color"].every(
+        (k) =>
+          !i[k] || !v[k] || normalizeMaterial(i[k]) === normalizeMaterial(v[k]),
+      ) &&
+      v.cost > 0 &&
+      (!v.valid || v.valid >= spToday()) &&
+      (!v.supplier || find(stores(), v.supplier)) &&
+      (!v.request ||
+        list().portalQuotes?.some((q) => q.id === "portal_" + v.request)),
+  );
+}
+function variantStore(v) {
+  return v.request ? "portal_" + v.request : v.supplier || unassigned.id;
+}
+function variantItem(i) {
+  if (!variants(i).length) return i;
+  const x = { ...i, prices: {}, entries: {}, winner: undefined, options: {} };
+  for (const v of usableVariants(i)) {
+    const id = variantStore(v);
+    if (!x.options[id] || x.options[id].cost > v.cost) {
+      x.options[id] = v;
+      x.prices[id] = v.cost / 100;
+    }
+  }
+  return x;
+}
+function openVariants(i) {
+  const cards = variants(i)
+    .map(
+      (v) =>
+        `<article><strong>${esc(labelOption(v))} · ${money(v.cost)}</strong><p>${esc(find(s.suppliers, v.supplier)?.name)} · ${esc(v.date)} · ${!v.active ? "Inativa" : !v.available ? "Sem estoque" : !v.compatible ? "Revisar compatibilidade" : !usableVariants(i).includes(v) ? "Revisar especificações, vínculo ou validade" : "Disponível"}</p><div class=bar>${button("Editar", "variant:" + i.id + ":" + v.id)}${button("Duplicar", "cloneV:" + i.id + ":" + v.id, "soft")}${button("Fotos (" + (v.photos || []).length + ")", "photos:" + i.id + ":" + v.id, "soft")}${button(v.active ? "Desativar" : "Ativar", "toggleV:" + i.id + ":" + v.id, "soft")}</div></article>`,
+    )
+    .join("");
+  edit(
+    "Opções • " + esc(i.name),
+    `<p>Com variações, apenas opções ativas, disponíveis e compatíveis entram no mapa. Confira as exigências da escola.</p><div class=bar>${button("＋ Variação", "variant:" + i.id)}${button("Fotos do item (" + (i.photos || []).length + ")", "photos:" + i.id, "soft")}</div>${cards}`,
+    () => {},
+    "Concluir",
+  );
+}
+function editVariant(i, v, copy) {
+  const a = v || {},
+    check = (k, t) =>
+      `<label><input type=checkbox name="${k}" ${a[k] !== false ? "checked" : ""}> ${t}</label>`;
+  edit(
+    copy ? "Duplicar opção" : v ? "Editar opção" : "Nova variação",
+    `<div class=pick><p>${esc(i.name)} · ${esc(materials({ items: [i] })[0].detail)}</p>` +
+      field(
+        "description",
+        "Descrição comercial",
+        a.name,
+        "text",
+        "required maxlength=150",
+      ) +
+      field(
+        "amount",
+        "Custo unitário (R$)",
+        v ? (a.cost / 100).toFixed(2).replace(".", ",") : "",
+        "text",
+        "required inputmode=decimal",
+      ) +
+      select(
+        "supplier",
+        "Fornecedor",
+        [{ id: "", name: "Sem vínculo" }, ...stores()],
+        a.supplier ?? store()?.id,
+      ) +
+      "<div class=grid>" +
+      Object.entries({
+        brand: "Marca",
+        model: "Modelo",
+        color: "Cor",
+        theme: "Personagem ou tema",
+      })
+        .map(([k, t]) => field(k, t, a[k], "text", "maxlength=120"))
+        .join("") +
+      "</div>" +
+      field("date", "Data da cotação", a.date || spToday(), "date") +
+      field("valid", "Válida até", a.valid, "date") +
+      field("note", "Observações internas", a.note) +
+      check("available", "Disponível") +
+      check("compatible", "Compatível com a lista") +
+      check("active", "Ativa") +
+      "</div>",
+    (values) => {
+      if (
+        !values.description.trim() ||
+        !/^\d{1,8}([,.]\d{1,2})?$/.test(values.amount.trim()) ||
+        cents(values.amount.trim()) <= 0
+      ) {
+        notify("Informe descrição e custo positivo com até duas casas.");
+        return false;
+      }
+      const { description, amount, ...rest } = values;
+      const next = {
+        ...a,
+        ...rest,
+        id: copy || !v ? uid() : v.id,
+        name: description.trim(),
+        cost: cents(amount.trim()),
+        photos: [...(a.photos || [])],
+        pendingPhotos: [...(a.pendingPhotos || [])],
+        active: !!values.active,
+        available: !!values.available,
+        compatible: !!values.compatible,
+      };
+      if (copy || next.supplier !== a.supplier) delete next.request;
+      if (v && !copy) Object.assign(v, next);
+      else (i.variants ??= []).push(next);
+      save("Variação salva");
+      modal.close();
+      openVariants(i);
+      return false;
+    },
+  );
+}
+const photoKey = (id) => "product:" + session.user.id + ":" + id;
+async function cachePhoto(file) {
+  const blob = await productImage(file),
+    id = uid();
+  await fileStore(photoKey(id), blob);
+  return id;
+}
+async function storagePhoto(id, blob) {
+  if (!choicesOn() || !session || !/^[-a-f0-9]{36}$/.test(id)) throw Error();
+  await refresh();
+  const path = session.user.id + "/" + id + ".jpg";
+  const r = await fetch(
+    URLBASE +
+      "/storage/v1/object/" +
+      (blob ? "" : "authenticated/") +
+      "mb-products/" +
+      path,
+    {
+      method: blob ? "POST" : "GET",
+      headers: { ...headers(), "Content-Type": "image/jpeg" },
+      body: blob,
+      signal: AbortSignal.timeout(30000),
+    },
+  );
+  if (!r.ok) {
+    if (blob && [400, 409].includes(r.status)) {
+      const old = await storagePhoto(id);
+      if ((await productImage(old, true)) === (await productImage(blob, true)))
+        return;
+    }
+    throw Error("Falha no Storage");
+  }
+  if (!blob) return r.blob();
+}
+async function readPhoto(id) {
+  const k = photoKey(id);
+  const saved = await fileStore(k);
+  if (saved) return saved;
+  const photo = await storagePhoto(id);
+  await fileStore(k, photo).catch(() => {});
+  return photo;
+}
+function drawPhotos(root) {
+  for (const el of root.querySelectorAll("img[data-photo]")) {
+    readPhoto(el.dataset.photo)
+      .then((blob) => {
+        if (!el.isConnected) return;
+        const url = URL.createObjectURL(blob);
+        el.onload = el.onerror = () => URL.revokeObjectURL(url);
+        el.src = url;
+      })
+      .catch(() => (el.alt = "Foto pendente ou sem conexão"));
+  }
+}
+const mini = (id) =>
+  `<img class=productPhoto data-photo="${esc(id)}" alt="Foto do produto">`;
+function allMedia() {
+  return s.lists.flatMap((l) => l.items.flatMap((i) => [i, ...variants(i)]));
+}
+let uploading = false,
+  retryPhotos = false;
+function photoStatus() {
+  const n = allMedia().reduce(
+    (sum, o) => sum + (o.pendingPhotos?.length || 0),
+    0,
+  );
+  if (n) $("status").textContent += " • " + n + " foto(s) pendente(s)";
+}
+async function sendPhotos() {
+  if (uploading) {
+    retryPhotos = true;
+    return;
+  }
+  if (
+    uploading ||
+    !session ||
+    !navigator.onLine ||
+    !choicesOn() ||
+    conflict ||
+    failed
+  )
+    return;
+  uploading = true;
+  const owner = session.user.id;
+  try {
+    const ids = new Set(allMedia().flatMap((o) => o.pendingPhotos || []));
+    for (const id of ids) {
+      const blob = await readPhoto(id);
+      if (session?.user.id !== owner) break;
+      await storagePhoto(id, blob);
+      await choicesAdmin("photo", {
+        id,
+        image: await productImage(blob, true),
+      });
+      if (session?.user.id !== owner || conflict || failed) break;
+      for (const o of allMedia())
+        if (o.pendingPhotos?.includes(id))
+          o.pendingPhotos = o.pendingPhotos.filter((x) => x !== id);
+      save();
+      for (const img of document.querySelectorAll("dialog img[data-photo]"))
+        if (
+          img.dataset.photo === id &&
+          img.previousElementSibling?.tagName === "SMALL"
+        )
+          img.previousElementSibling.textContent =
+            img.previousElementSibling.textContent.replace(" • pendente", "");
+    }
+  } catch {
+    notify("Foto pendente. Confira a conexão e tente sincronizar novamente.");
+  } finally {
+    uploading = false;
+    status();
+    if (retryPhotos) {
+      retryPhotos = false;
+      sendPhotos();
+    }
+  }
+}
+addEventListener("online", sendPhotos);
+function openPhotos(i, v) {
+  const o = v || i,
+    ids = o.photos || [];
+  const picker = (index, cam = false) =>
+    `<label class=photoPick>${index >= 0 ? "Substituir" : cam ? "Câmera" : "Galeria"}<input type=file hidden accept="image/jpeg,image/png,image/webp" ${cam ? 'capture="environment"' : index < 0 ? "multiple" : ""} data-index="${index}"></label>`;
+  edit(
+    "Fotos • " + esc(o.name),
+    `<p>${ids.length} de 3 · toque para ampliar. ${choicesOn() ? "" : "Preview local, sem envio para a nuvem."}</p>${ids.map((id, n) => `<article><small>${n ? "Foto " + (n + 1) : "Principal"}${o.pendingPhotos?.includes(id) ? " • pendente" : ""}</small>${mini(id)}<div class=bar>${picker(n)}${n ? '<button type=button data-main="' + n + '">Principal</button>' : ""}<button class=danger type=button data-delete="${n}">Excluir</button></div></article>`).join("")}${ids.length < 3 ? "<div class=bar>" + picker(-1, true) + picker(-1) + "</div>" : ""}`,
+    () => {
+      modal.close();
+      openVariants(i);
+      return false;
+    },
+    "Voltar",
+  );
+  const form = $("form");
+  drawPhotos(form);
+  function apply(next) {
+    o.photos = next;
+    o.pendingPhotos = next.filter(
+      (id) => !ids.includes(id) || o.pendingPhotos?.includes(id),
+    );
+    save("Fotos atualizadas");
+    openPhotos(i, v);
+    sendPhotos();
+  }
+  for (const img of form.querySelectorAll("img"))
+    img.onclick = () => img.classList.toggle("zoom");
+  for (const b of form.querySelectorAll("[data-main]"))
+    b.onclick = () =>
+      apply([
+        ids[b.dataset.main],
+        ...ids.filter((_, n) => n !== +b.dataset.main),
+      ]);
+  for (const b of form.querySelectorAll("[data-delete]"))
+    b.onclick = () => {
+      if (
+        confirm(
+          "Remover esta foto do cadastro? Orçamentos enviados serão preservados.",
+        )
+      )
+        apply(ids.filter((_, n) => n !== +b.dataset.delete));
+    };
+  for (const input of form.querySelectorAll("[data-index]"))
+    input.onchange = async () => {
+      const files = [...input.files],
+        index = +input.dataset.index;
+      if (!files.length) return;
+      if (index < 0 && files.length + ids.length > 3)
+        return notify("Selecione até três fotos no total.");
+      form.inert = true;
+      try {
+        const next = [...ids];
+        for (const file of files) {
+          const id = await cachePhoto(file);
+          if (index < 0) next.push(id);
+          else next[index] = id;
+        }
+        if (input.isConnected && modal.open) apply(next);
+      } catch {
+        notify("Confira o formato da foto e o espaço disponível.");
+      } finally {
+        form.inert = false;
+      }
+    };
+}

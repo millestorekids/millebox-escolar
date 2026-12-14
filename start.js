@@ -181,6 +181,28 @@ document.addEventListener("click", async (e) => {
         return backup();
       case "copy":
         return restore(JSON.parse(localStorage.getItem(key + ":copia:" + k)));
+      case "options":
+        return openVariants(find(list().items, k));
+      case "photos":
+      case "variant":
+      case "cloneV":
+      case "toggleV": {
+        const i = find(list().items, k),
+          v = find(variants(i), id);
+        if (op === "photos") return openPhotos(i, v);
+        if (op === "toggleV") {
+          v.active = !v.active;
+          save("Status da variação atualizado");
+          return openVariants(i);
+        }
+        return editVariant(i, v, op === "cloneV");
+      }
+      case "proposals":
+        return await reviewProposals();
+      case "personal":
+        return makeFamily();
+      case "returns":
+        return await familyOrders();
       case "profile":
         return profile();
       case "password":
@@ -188,6 +210,7 @@ document.addEventListener("click", async (e) => {
       case "logout":
         return logout();
       case "sync":
+        sendPhotos();
         return sync();
       case "remote":
         return backup(conflict.payload);

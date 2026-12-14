@@ -95,13 +95,18 @@ function plan(ps, manual = false) {
   let products = 0,
     extra = 0,
     missing = 0;
-  for (const [j, i] of l.items.entries()) {
+  for (const [j, original] of l.items.entries()) {
+    const i = variantItem(original);
     const a = offers(i, ps).sort(
         (x, y) =>
           i.prices[x.id] * (1 - (+x.threshold ? 0 : +x.discount || 0) / 100) -
           i.prices[y.id] * (1 - (+y.threshold ? 0 : +y.discount || 0) / 100),
       ),
-      p = manual ? find(a, i.winner || manual.lines[j]?.id) : a[0];
+      p = i.options
+        ? offers(i, ps)[0]
+        : manual
+          ? find(a, i.winner || manual.lines[j]?.id)
+          : a[0];
     if (!p) {
       missing++;
       lines.push(null);
@@ -112,7 +117,13 @@ function plan(ps, manual = false) {
     g.subtotal += cost;
     g.items.push(i);
     groups.set(p, g);
-    lines.push({ id: p.id, store: p.name, name: i.name, qty: i.qty, cost });
+    lines.push({
+      id: p.id,
+      store: p.name,
+      name: i.options ? labelOption(i.options[p.id]) : i.name,
+      qty: i.qty,
+      cost,
+    });
   }
   let valid = !!lines.length && !missing;
   for (const [p, g] of groups) {
@@ -151,7 +162,9 @@ function scenarios() {
     for (let mask = 1; mask < 2 ** ps.length - 1; mask++)
       consider(plan(ps.filter((_, j) => mask & (1 << j))));
   }
-  const recommended = best || split;
+  const recommended = list().items.some((i) => variants(i).length)
+    ? split
+    : best || split;
   return { single, split, best, recommended, selected: plan(ps, recommended) };
 }
 function comparisonCost(a) {
@@ -178,7 +191,8 @@ function compare() {
       "Preços unitários",
       `<div class=scroll><table><tr>${["Item", "Qtd.", ...ps.map((p) => p.name), "Menor", "Maior", "Diferença", "Recomendado", "Selecionado"].map((t) => "<th>" + esc(t) + "</th>").join("")}</tr>
  ${l.items
-   .map((i, j) => {
+   .map((original, j) => {
+     const i = variantItem(original);
      const a = offers(i),
        lo = i.prices[a[0]?.id],
        hi = i.prices[a.at(-1)?.id];
@@ -189,7 +203,7 @@ function compare() {
        })
        .join("")}
  ${[lo, hi, hi - lo].map((v) => "<td>" + (Number.isFinite(v) ? money(cents(v)) : "—") + "</td>").join("")}
- <td>${esc(best?.lines[j]?.store || "—")}</td><td>${select("winner", "", [{ id: "", name: "Auto · " + (recommended.lines[j]?.store || "—") }, ...a, ...(i.winner && !find(a, i.winner) ? [{ id: i.winner, name: "Rever escolha" }] : [])], i.winner, 'data-win="' + i.id + '"')}</td></tr>`;
+ <td>${esc(recommended?.lines[j]?.store || "—")}</td><td>${i.options ? esc(selected.lines[j]?.name || "Revisar opções") : select("winner", "", [{ id: "", name: "Auto · " + (recommended.lines[j]?.store || "—") }, ...a, ...(i.winner && !find(a, i.winner) ? [{ id: i.winner, name: "Rever escolha" }] : [])], i.winner, 'data-win="' + i.id + '"')}</td></tr>`;
    })
    .join("")}</table></div>`,
     ) +
@@ -323,7 +337,10 @@ function deals() {
   return (
     (page === 6
       ? list()
-        ? picker() + button("Novo orçamento", "budget")
+        ? picker() +
+          button("Novo orçamento", "budget") +
+          button("Personalizar para família", "personal", "soft") +
+          button("Escolhas das famílias", "returns", "soft")
         : button("Criar lista", "go:1")
       : button("Abrir orçamentos", "go:6")) +
     a

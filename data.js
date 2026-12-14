@@ -37,6 +37,30 @@ function validate(x) {
     a.every((i) => validId(i.id) && typeof i.name === "string") &&
     new Set(a.map((i) => i.id)).size === a.length;
   const record = (v) => v && typeof v === "object" && !Array.isArray(v);
+  const validMedia = (o) =>
+    ["photos", "pendingPhotos"].every(
+      (k) =>
+        o[k] === undefined ||
+        (Array.isArray(o[k]) &&
+          o[k].length <= 3 &&
+          o[k].every(
+            (id) => typeof id === "string" && /^[a-f0-9-]{36}$/.test(id),
+          )),
+    );
+  const validOptions = (i) =>
+    validMedia(i) &&
+    (i.variants === undefined ||
+      (records(i.variants) &&
+        i.variants.every(
+          (v) =>
+            validMedia(v) &&
+            Number.isSafeInteger(v.cost) &&
+            v.cost > 0 &&
+            (!v.supplier || validId(v.supplier)) &&
+            ["active", "available", "compatible"].every(
+              (k) => typeof v[k] === "boolean",
+            ),
+        )));
   if (!x.version && Array.isArray(x.items) && records(x.suppliers)) {
     const l = {
       ...newList(),
@@ -75,6 +99,7 @@ function validate(x) {
         records(l.items) &&
         l.items.every(
           (i) =>
+            validOptions(i) &&
             (!i.entries ||
               (record(i.entries) && Object.values(i.entries).every(record))) &&
             Number.isSafeInteger(i.qty) &&
@@ -152,6 +177,7 @@ function status() {
         : box.pending
           ? " • Sincronização pendente"
           : "");
+  if (session) photoStatus();
 }
 function persist() {
   try {

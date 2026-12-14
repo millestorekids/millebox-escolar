@@ -1,0 +1,363 @@
+const choiceStages = [
+  "Orçamento em elaboração",
+  "Orçamento enviado",
+  "Aguardando escolhas",
+  "Escolhas recebidas",
+  "Em revisão pela Juliana",
+  "Aguardando confirmação do pedido",
+  "Pedido confirmado",
+];
+function choiceSnapshot(l, customer) {
+  const { a, sale } = calc(),
+    f = l.finance;
+  if (!a.valid || sale <= 0 || a.lines.some((row) => !row.cost))
+    throw Error("Complete as cotações, mínimos e custos antes de enviar.");
+  const vendors = {},
+    ps = comparisonStores(),
+    margin = Number(f.margin || 0);
+  const lines = l.items.map((i, index) => {
+    const options = (
+      variants(i).length
+        ? usableVariants(i)
+        : [
+            {
+              name: i.name,
+              cost: a.lines[index].cost / i.qty,
+              supplier: a.lines[index].id,
+            },
+          ]
+    )
+      .map((v) => {
+        const vendor = variantStore(v),
+          p = find(ps, vendor);
+        if (!p || (p.delivery === "Sem entrega" && p.pickup === "Sem retirada"))
+          return null;
+        vendors[vendor] = {
+          name: p.name,
+          minimum: cents(p.minimum),
+          threshold: cents(p.threshold),
+          freight: cents(p.freight) + cents(p.trip),
+          discount: Number(p.discount || 0),
+        };
+        return {
+          id: v.id || i.id,
+          name: labelOption(v),
+          vendor,
+          cost: v.cost,
+          sale: Math.round((v.cost * (100 + margin)) / 100),
+          photos: v.photos?.length ? v.photos : i.photos || [],
+        };
+      })
+      .filter(Boolean)
+      .sort((x, y) => x.cost - y.cost);
+    if (!options.length) throw Error("Faltam opções disponíveis.");
+    return { id: i.id, name: i.name, qty: i.qty, options };
+  });
+  const initial = lines.map((l) => l.options.map((_, n) => (n ? 0 : l.qty)));
+  return {
+    list: l.id,
+    ...customer,
+    lines,
+    initial,
+    vendors,
+    margin,
+    extra: Object.keys(costs)
+      .slice(2)
+      .filter((k) => k !== "discount")
+      .reduce((sum, k) => sum + cents(f[k]), 0),
+    fixed: cents(f.fixed),
+    discount: cents(f.discount),
+    sale,
+  };
+}
+function makeFamily() {
+  const l = list();
+  if (!l) return;
+  if (!s.clients.length) return notify("Cadastre o responsável em Clientes.");
+  const formBody =
+    select("client", "Responsável", s.clients) +
+    field(
+      "school",
+      "Escola",
+      find(s.schools, l.school)?.name,
+      "text",
+      "required",
+    ) +
+    field("group", "Turma", l.group || l.grade, "text", "required") +
+    field("days", "Validade em dias", 7, "number", "required min=1 max=30");
+  edit(
+    choiceStages[0],
+    formBody +
+      "<p>Confira se descrições e fotos podem ser compartilhadas. Qualquer pessoa com o link pode responder uma vez.</p>" +
+      (!choicesOn()
+        ? "<p>Simulação local, sem envio. Links reais exigem ambiente integrado.</p>"
+        : ""),
+    async (v) => {
+      if (l !== list() || conflict || failed) {
+        notify("Confira a lista e a sincronização.");
+        return false;
+      }
+      const client = find(s.clients, v.client);
+      let doc;
+      try {
+        doc = choiceSnapshot(l, {
+          client: v.client,
+          person: client.name,
+          school: v.school,
+          group: v.group,
+        });
+      } catch (e) {
+        notify(e.message);
+        return false;
+      }
+      if (!choicesOn()) {
+        modal.close();
+        const frame = document.createElement("iframe");
+        frame.title = "Simulação";
+        frame.src = "./escolhas.html#local";
+        frame.className = "choiceFrame";
+        edit("Simulação local • sem envio", "", () => {}, "Fechar");
+        $("form").prepend(frame);
+        frame.onload = async () => {
+          const photos = {};
+          for (const id of new Set(
+            doc.lines.flatMap((l) => l.options.flatMap((o) => o.photos)),
+          )) {
+            try {
+              photos[id] = await productImage(await readPhoto(id), true);
+            } catch {}
+          }
+          frame.contentWindow.postMessage({ doc, photos }, location.origin);
+        };
+        return false;
+      }
+      if (
+        box.pending ||
+        busy ||
+        l.items.some((i) =>
+          [i, ...usableVariants(i)].some((o) => o.pendingPhotos?.length),
+        )
+      ) {
+        notify("Sincronize dados e fotos antes de enviar.");
+        return false;
+      }
+      const { secret, fingerprint } = await makeToken();
+      try {
+        const r = await choicesAdmin("issue", {
+          hash: fingerprint,
+          doc,
+          days: Number(v.days),
+        });
+        const url = publicUrl("escolhas", secret);
+        modal.close();
+        edit(
+          "Orçamento individual • " + money(doc.sale),
+          `<p>${esc(client.name)} · válido até ${date(r.expires_at)}. Copie agora. Para substituir, revogue o anterior.</p><input readonly id=familyURL value="${esc(url)}"><button type=button id=copyChoice>Copiar link</button><a rel=noreferrer target=_blank href="${esc(whats(client.whatsapp || client.phone, "Confira as opções do seu orçamento MilleStore Kids " + url))}">Enviar pelo WhatsApp</a>`,
+          () => {},
+          "Concluir",
+        );
+        $("copyChoice").onclick = async () => {
+          try {
+            await navigator.clipboard.writeText(url);
+            notify("Link copiado");
+          } catch {
+            $("familyURL").select();
+          }
+        };
+      } catch {
+        notify(
+          "Envio não confirmado. Confira Escolhas das famílias antes de repetir.",
+        );
+      }
+      return false;
+    },
+    choicesOn() ? "Gerar link individual" : "Simular escolhas",
+  );
+}
+function choiceLines(r) {
+  const d = r.snapshot;
+  return d.lines.flatMap((l, i) =>
+    l.options.flatMap((o, j) => {
+      const qty = (r.response?.picks || d.initial)[i][j];
+      return qty
+        ? [
+            {
+              ...o,
+              item: l.name,
+              qty,
+              store: d.vendors[o.vendor].name,
+              cost: qty * o.cost,
+            },
+          ]
+        : [];
+    }),
+  );
+}
+function convertChoice(r) {
+  if (s.deals.some((d) => d.id === r.id)) return;
+  if (failed || conflict || localStorage.getItem(key) !== raw) throw Error();
+  const d = r.snapshot;
+  s.deals.unshift({
+    id: r.id,
+    name: d.school + " · " + d.group,
+    list: d.list,
+    student: d.person,
+    client: d.client,
+    lines: choiceLines(r),
+    cost: r.response.cost,
+    sale: r.response.sale,
+    state: stages[3],
+    time: Date.now(),
+    choice: r.response,
+  });
+  save("Pedido individual confirmado");
+}
+async function familyOrders() {
+  if (!choicesOn())
+    return notify("Retornos disponíveis no ambiente integrado.");
+  const rows = await choicesAdmin("list");
+  const html = rows
+    .map((r, n) => {
+      const d = r.snapshot,
+        t = r.response;
+      return `<article><strong>${esc(d.person)} · ${esc(d.school)} · ${esc(d.group)}</strong><p>${esc(r.id.slice(0, 8))} · ${choiceStages[r.status]} · ${date(r.accepted_at || r.created_at)} · ${r.revoked_at ? "Link revogado" : "Validade " + date(r.expires_at)}</p>
+ <details><summary>Revisar materiais · ${money(t?.sale ?? d.sale)}</summary>${choiceLines(
+   r,
+ )
+   .map(
+     (o) =>
+       `<article>${o.photos.map(mini).join("")}<b>${esc(o.item)} · ${esc(o.name)}</b><p>${o.qty} × ${money(o.sale)} = ${money(o.qty * o.sale)} · ${esc(o.store)} · custo ${money(o.cost)}</p></article>`,
+   )
+   .join("")}
+ ${t ? `<p>Observações • ${esc(t.note)}</p>Custo ${money(t.cost)} · Ajustes ${money(t.adjust)} · Venda ${money(t.sale)} · Margem ${(((t.sale - t.cost) * 100) / t.sale).toFixed(2)}%` : ""}</details>
+ <div class=bar>${!r.revoked_at ? '<button type=button class=danger data-revoke-choice="' + n + '">Revogar link</button>' : ""}
+ ${r.status >= 3 && r.status < 6 ? '<button type=button data-step="' + n + '">' + ["Iniciar revisão", "Disponibilidade revisada", "Confirmar pedido"][r.status - 3] + "</button>" : r.status === 6 && !find(s.deals, r.id) ? '<button type=button data-step="' + n + '">Importar pedido confirmado</button>' : ""}</div></article>`;
+    })
+    .join("");
+  edit(
+    "Escolhas das famílias",
+    html || "Nenhum link emitido.",
+    () => {},
+    "Fechar",
+  );
+  drawPhotos($("form"));
+  for (const b of $("form").querySelectorAll(
+    "[data-step],[data-revoke-choice]",
+  ))
+    b.onclick = async () => {
+      const revoke = b.hasAttribute("data-revoke-choice"),
+        r = rows[b.dataset.step ?? b.dataset.revokeChoice];
+      if (
+        revoke &&
+        !confirm("Revogar o acesso ao link? O histórico será mantido.")
+      )
+        return;
+      if (
+        !revoke &&
+        r.status >= 5 &&
+        (!confirm(
+          "Disponibilidade conferida e pedido autorizado? Isso não registra pagamento.",
+        ) ||
+          conflict ||
+          failed ||
+          busy ||
+          box.pending)
+      )
+        return notify("Confira a autorização e a sincronização.");
+      b.disabled = true;
+      try {
+        if (revoke || r.status < 6)
+          await choicesAdmin(revoke ? "revoke" : "advance", {
+            id: r.id,
+            status: r.status,
+          });
+        if (!revoke && r.status >= 5) convertChoice(r);
+        await familyOrders();
+      } catch {
+        notify("Confira a conexão e reabra a lista de retornos.");
+        b.disabled = false;
+      }
+    };
+}
+async function reviewProposals() {
+  const l = list();
+  if (!choicesOn() || !l) return;
+  await pollQuotes();
+  const rows = await choicesAdmin("proposals", { list: l.id }),
+    pending = [];
+  for (const r of rows)
+    for (const [n, v] of r.proposals.entries()) {
+      const line = r.items[v.index],
+        i = find(l.items, line.id),
+        key = r.request + ":" + n;
+      if (
+        !i ||
+        s.removedRequests?.includes(r.request) ||
+        l.reviewedOptions?.includes(key) ||
+        !find(l.portalQuotes || [], "portal_" + r.request)
+      )
+        continue;
+      pending.push({ r, v, i, key, line });
+    }
+  edit(
+    "Revisar variações",
+    pending
+      .map(
+        ({ r, v, i, line }, n) =>
+          `<article><b>${esc(i.name)} · ${esc(find(s.suppliers, r.supplier)?.name)}</b><p>${esc(line.detail)} · ${esc(labelOption(v))} · ${money(v.cost)} · ${v.available ? "Disponível" : "Indisponível"}</p>${v.photos.map((pic) => `<img class=productPhoto src="${esc(pic)}" alt=Produto>`).join("")}<button type=button data-approve="${n}">Compatível • aprovar</button><button type=button class=soft data-reject="${n}">Recusar</button></article>`,
+      )
+      .join("") || "Nenhuma variação pendente.",
+    () => {},
+    "Fechar",
+  );
+  for (const b of $("form").querySelectorAll("[data-approve],[data-reject]"))
+    b.onclick = async () => {
+      const {
+        r,
+        v,
+        i,
+        key: ref,
+      } = pending[b.dataset.approve ?? b.dataset.reject];
+      if (
+        conflict ||
+        failed ||
+        l !== list() ||
+        l.reviewedOptions?.includes(ref)
+      )
+        return;
+      const card = b.closest("article");
+      card.inert = true;
+      try {
+        if (b.dataset.approve !== undefined) {
+          const photos = [];
+          for (const pic of v.photos)
+            photos.push(await cachePhoto(await (await fetch(pic)).blob()));
+          (i.variants ??= []).push({
+            id: uid(),
+            name: v.name,
+            brand: v.brand,
+            model: v.model,
+            color: v.color,
+            theme: v.theme,
+            cost: Number(v.cost),
+            date: r.created.slice(0, 10),
+            supplier: r.supplier,
+            valid: r.valid,
+            request: r.request,
+            available: v.available,
+            compatible: true,
+            active: true,
+            photos,
+            pendingPhotos: [...photos],
+          });
+        }
+        (l.reviewedOptions ??= []).push(ref);
+        save("Variação revisada");
+        card.remove();
+        sendPhotos();
+      } catch {
+        notify("Falha ao processar as fotos.");
+        card.inert = false;
+      }
+    };
+}
