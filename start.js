@@ -8,7 +8,7 @@ document.addEventListener("click", async (e) => {
   try {
     switch (op) {
       case "message":
-        return composeMessage(k,id);
+        return composeMessage(k, id);
       case "bank":
         return bankAction(k);
       case "family":
@@ -67,7 +67,7 @@ document.addEventListener("click", async (e) => {
       }
       case "use":
         s.selected = k;
-        save();
+        persist();
         return go(2);
       case "archive":
         l.archived = !l.archived;
@@ -235,6 +235,12 @@ document.addEventListener("click", async (e) => {
         return passwordDialog();
       case "logout":
         return logout();
+      case "syncInfo":
+        return syncInfo();
+      case "compareSync":
+        return compareSync();
+      case "syncNow":
+        if (conflict) return go(10);
       case "sync":
         sendPhotos();
         return sync();
@@ -244,10 +250,24 @@ document.addEventListener("click", async (e) => {
         return restore(conflict.payload, conflict);
       case "keep":
         if (
+          !conflict ||
+          busy ||
+          failed ||
+          conflict.revision <= box.revision ||
+          !hasData(s) ||
+          losesQuotes(conflict.payload, s) ||
+          box.scope !== (conflict.user_id || box.scope)
+        )
+          return notify("Não é seguro substituir esta versão.");
+        if (
           confirm(
             "Criar nova versão a partir deste aparelho? A anterior ficará no histórico da nuvem.",
           )
         ) {
+          localStorage.setItem(
+            key + ":copia:" + Date.now(),
+            JSON.stringify(conflict.payload),
+          );
           box.revision = conflict.revision;
           conflict = null;
           save("Conflito resolvido localmente");
@@ -311,7 +331,7 @@ document.addEventListener("change", async (e) => {
     query = "";
     if (t.name === "mode") position().mode = t.value;
     else s[t.name] = t.value;
-    save();
+    persist();
     render();
   }
   if (t.dataset.win) {

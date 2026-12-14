@@ -145,6 +145,10 @@ function focusPrice() {
   if (input) {
     input.focus({ preventScroll: true });
     input.select();
+    input.dataset.autoFocus = "true";
+    const editing = () => delete input.dataset.autoFocus;
+    for (const event of ["pointerdown", "keydown", "input", "blur"])
+      input.addEventListener(event, editing, { once: true });
     if (pos.mode !== "Item por item" && pos.item)
       input.closest("section").scrollIntoView();
   }

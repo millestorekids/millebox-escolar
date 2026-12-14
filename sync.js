@@ -1,0 +1,555 @@
+// A fila persistente é o snapshot mais recente, com token estável até a próxima edição.
+const hasData = (x) =>
+  names.some((k) => x[k].length) || x.history.length || x.events.length;
+let firstDirty = 0,
+  syncError = "",
+  retryCount = 0;
+function scheduleWrite() {
+  firstDirty ||= Date.now();
+  clearTimeout(timer);
+  timer = setTimeout(
+    sync,
+    Math.min(800, Math.max(0, 5000 - (Date.now() - firstDirty))),
+  );
+}
+function status() {
+  const alert =
+    failed || box.damaged || conflict || syncError || !navigator.onLine;
+  const state =
+    failed || box.damaged
+      ? "Erro local • preserve o backup"
+      : aiOnly
+        ? "Preview sem sincronização"
+        : !navigator.onLine
+          ? "Sem conexão com a internet • salvo neste dispositivo"
+          : conflict
+            ? "Conflito • abra Configurações"
+            : busy
+              ? "Sincronizando com a nuvem"
+              : syncError
+                ? "Erro de sincronização"
+                : cloud || "Salvo neste dispositivo";
+  $("status").dataset.alert = String(!!alert);
+  $("status").textContent =
+    state +
+    (box.pending && !aiOnly ? " • Alterações pendentes" : "") +
+    (box.lastSync ? " • Última sincronização " + date(box.lastSync) : "");
+  $("syncInfo").hidden = !session;
+  $("syncNow").hidden = !session || aiOnly;
+  $("syncNow").disabled = busy;
+  if (session) photoStatus();
+}
+function syncInfo() {
+  edit(
+    "Sincronização",
+    `<p>${esc($("status").textContent)}</p><p>${esc(location.hostname)} · revisão local ${box.revision} · ${box.scope && box.scope !== session.user.id ? "Equipe" : "Conta individual ou titular"}</p>
+ <p>${esc(syncError || (conflict ? "A nuvem tem outra versão. Compare em Configurações antes de escolher." : aiOnly ? "Este Preview salva dados comerciais apenas neste dispositivo." : "O envio automático exige conexão e sessão válida."))}</p>${button("Baixar backup JSON", "backup", "soft")}`,
+    () => {
+      page = 10;
+    },
+    "Configurações",
+  );
+}
+const sameJSON = (a, b) => {
+  if (a === b) return true;
+  if (
+    !a ||
+    !b ||
+    typeof a !== "object" ||
+    typeof b !== "object" ||
+    Array.isArray(a) !== Array.isArray(b)
+  )
+    return false;
+  return (
+    Object.keys(a).length === Object.keys(b).length &&
+    Object.keys(a).every((k) => Object.hasOwn(b, k) && sameJSON(a[k], b[k]))
+  );
+};
+async function scopeFor(user) {
+  if (!window.milleboxTest?.teamSync) return user;
+  const rows = await req(
+    "/rest/v1/mb_team_members?select=owner_id&member_id=eq." +
+      encodeURIComponent(user),
+  );
+  if (
+    !Array.isArray(rows) ||
+    rows.length > 1 ||
+    (rows.length && !rows[0].owner_id)
+  )
+    throw Error("Equipe inválida");
+  return rows[0]?.owner_id || user;
+}
+function validRow(row, owner) {
+  if (
+    !row ||
+    row.user_id !== owner ||
+    !Number.isSafeInteger(row.revision) ||
+    row.revision < 1 ||
+    !row.token ||
+    row.payload?.version !== 2
+  )
+    throw Error("Resposta inválida");
+  validate(row.payload);
+}
+// Pausar se uma revisão remover uma coleção inteira ou respostas já salvas.
+function losesQuotes(before, after) {
+  if (names.some((k) => before[k].length && !after[k].length)) return true;
+  const lists = new Map(after.lists.map((l) => [l.id, l]));
+  return before.lists.some((l) => {
+    const items = new Map((lists.get(l.id)?.items || []).map((i) => [i.id, i]));
+    return l.items.some((i) =>
+      Object.keys(i.prices).some(
+        (id) => !Object.hasOwn(items.get(i.id)?.prices || {}, id),
+      ),
+    );
+  });
+}
+function localCopy(data) {
+  localStorage.setItem(key + ":copia:" + Date.now(), JSON.stringify(data));
+}
+function syncFailure(e) {
+  const msg = String(e.message);
+  if (/^HTTP \d{3}$/.test(msg))
+    return (
+      msg +
+      " • " +
+      ({
+        "HTTP 401": "Entre novamente",
+        "HTTP 403": "Confira as permissões da conta",
+        "HTTP 409": "Revisão concorrente. Aguardando nova leitura",
+        "HTTP 413": "Versão grande demais. Baixe um backup",
+      }[msg] || "Aguarde nova tentativa")
+    );
+  if (e.name === "QuotaExceededError")
+    return "Espaço insuficiente. Baixe um backup.";
+  return [
+    "Resposta inválida",
+    "Versão ausente",
+    "Equipe alterada",
+    "Equipe inválida",
+    "Versão desatualizada",
+    "Sessão expirada — entre novamente",
+  ].includes(msg)
+    ? msg
+    : "Falha de conexão ou validação. Nova tentativa automática.";
+}
+// Navegação local não é uma edição comercial, inclusive em versões anteriores.
+function sameOperations(a, b) {
+  const business = ({ selected, current, positions, ...rest }) => rest;
+  return sameJSON(business(a), business(b));
+}
+function withLocalView(payload) {
+  const data = structuredClone(payload);
+  if (data.lists.some((l) => l.id === s.selected && !l.archived))
+    data.selected = s.selected;
+  if (data.suppliers.some((p) => p.id === s.current && p.state !== "Inativo"))
+    data.current = s.current;
+  data.positions = { ...data.positions, ...s.positions };
+  return data;
+}
+async function sync() {
+  if (
+    aiOnly ||
+    !session ||
+    busy ||
+    failed ||
+    box.damaged ||
+    !navigator.onLine ||
+    conflict
+  )
+    return;
+  const user = session.user.id;
+  if (box.owner !== user) return;
+  const active = () => session?.user.id === user && !failed && !box.damaged;
+  busy = true;
+  firstDirty = 0;
+  syncError = "";
+  cloud = "";
+  status();
+  try {
+    const user_id = await scopeFor(user);
+    if (!active()) return;
+    if ((box.scope || user) !== user_id && (box.revision || hasData(s)))
+      throw Error("Equipe alterada");
+    box.scope = user_id;
+    const rows = await req(
+      endpoint +
+        "?user_id=eq." +
+        encodeURIComponent(user_id) +
+        "&order=revision.desc&limit=1",
+    );
+    if (!active()) return;
+    if (!Array.isArray(rows) || rows.length > 1)
+      throw Error("Resposta inválida");
+    const row = rows[0];
+    if (row) validRow(row, user_id);
+    if (localStorage.getItem(key) !== raw) {
+      failed = true;
+      return;
+    }
+    if (!row && box.revision) throw Error("Versão ausente");
+    if (row && row.revision < box.revision) throw Error("Versão desatualizada");
+    if (
+      row &&
+      row.token === box.inFlight &&
+      row.token !== box.token &&
+      box.pending &&
+      row.revision === box.revision + 1
+    ) {
+      // O servidor gravou a versão anterior e a resposta se perdeu durante uma nova edição.
+      box.revision = row.revision;
+      delete box.inFlight;
+    }
+    // Comprovar pelo histórico que só houve navegação de um lado antes de reconciliar.
+    let navigationOnly = false;
+    if (
+      row &&
+      box.pending &&
+      box.revision > 0 &&
+      row.revision > box.revision &&
+      !box.inFlight
+    ) {
+      const token = box.token,
+        revision = box.revision;
+      const [base] = await req(
+        endpoint +
+          "?user_id=eq." +
+          encodeURIComponent(user_id) +
+          "&revision=eq." +
+          revision +
+          "&limit=1",
+      );
+      if (!active() || box.token !== token || box.revision !== revision) return;
+      if (localStorage.getItem(key) !== raw) {
+        failed = true;
+        return;
+      }
+      if (base && base.revision === revision) {
+        validRow(base, user_id);
+        const local = JSON.parse(JSON.stringify(s));
+        navigationOnly = sameOperations(local, base.payload);
+        if (
+          !navigationOnly &&
+          sameOperations(base.payload, row.payload) &&
+          !losesQuotes(base.payload, local)
+        ) {
+          box.revision = row.revision;
+        }
+      }
+    }
+    const alreadyConfirmed =
+      row &&
+      row.token === box.token &&
+      row.revision === box.revision &&
+      !box.pending &&
+      box.lastSync;
+    if (row && row.token === box.token) {
+      if (!sameOperations(row.payload, JSON.parse(JSON.stringify(s)))) {
+        conflict = row;
+        return;
+      }
+      box.revision = row.revision;
+      box.pending = false;
+    } else if (row && row.revision !== box.revision) {
+      const empty = !box.revision && !hasData(s);
+      if (
+        (box.pending && !empty && !navigationOnly) ||
+        losesQuotes(s, row.payload)
+      ) {
+        conflict = row;
+        return;
+      }
+      if (
+        modal.open ||
+        (document.activeElement?.matches(
+          "input,textarea,select,[contenteditable]",
+        ) &&
+          !(
+            page === 2 &&
+            document.activeElement.name === "price" &&
+            document.activeElement.dataset.autoFocus === "true"
+          ))
+      ) {
+        cloud = "Atualização disponível • termine a edição";
+        return;
+      }
+      // Versões confirmadas já estão no histórico imutável. Preserve também a primeira base anterior ao hotfix.
+      if (!empty && !box.lastSync) localCopy(s);
+      const next = {
+        ...box,
+        data: withLocalView(row.payload),
+        token: row.token,
+        revision: row.revision,
+        pending: false,
+        lastSync: Date.now(),
+      };
+      const encoded = JSON.stringify(next);
+      localStorage.setItem(key, encoded);
+      raw = encoded;
+      box = next;
+      s = box.data;
+      render();
+    } else if (!row && !hasData(s)) {
+      box.pending = false;
+      cloud = "Sem versão V2 • recupere a V1 em Configurações";
+      persist();
+      return;
+    } else if (box.pending) {
+      const token = box.token,
+        revision = box.revision + 1;
+      const body = JSON.stringify({ user_id, revision, token, payload: s });
+      validate(JSON.parse(body).payload);
+      box.inFlight = token;
+      if (!persist()) return;
+      const [result] = await req(endpoint, {
+        method: "POST",
+        headers: { Prefer: "return=representation" },
+        body,
+      });
+      if (!active()) return;
+      validRow(result, user_id);
+      if (
+        result.token !== token ||
+        result.revision !== revision ||
+        !sameJSON(result.payload, JSON.parse(body).payload)
+      )
+        throw Error("Resposta inválida");
+      box.revision = revision;
+      box.pending = token !== box.token;
+    } else throw Error("Resposta inválida");
+    delete box.inFlight;
+    retryCount = 0;
+    box.lastSync = Date.now();
+    cloud = box.pending ? "" : "Sincronizado com sucesso";
+    if (!alreadyConfirmed) persist();
+  } catch (e) {
+    cloud = "Falha na sincronização";
+    syncError = syncFailure(e);
+    retryCount++;
+  } finally {
+    busy = false;
+    status();
+    if (page === 10) showConflict();
+    clearTimeout(timer);
+    if (
+      session &&
+      !conflict &&
+      !failed &&
+      navigator.onLine &&
+      (!document.hidden || box.pending)
+    )
+      timer = setTimeout(
+        sync,
+        syncError
+          ? Math.min(60000, 2000 * 2 ** Math.min(5, retryCount - 1))
+          : box.pending
+            ? 800
+            : 30000,
+      );
+  }
+}
+addEventListener("focus", () => {
+  if (!document.hidden) sync();
+});
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden || box.pending) sync();
+});
+addEventListener("pageshow", () => {
+  if (session) sync();
+});
+function quoteSummary(data) {
+  const rows = [];
+  for (const l of data.lists)
+    for (const p of data.suppliers) {
+      const { done, total, percent } = progress(l, p);
+      if (done)
+        rows.push(
+          `<li>${esc(l.name)} · ${esc(p.name)} · ${done}/${total} (${percent}%)</li>`,
+        );
+    }
+  return rows.length
+    ? "<ul>" + rows.join("") + "</ul>"
+    : "<p>Nenhuma resposta cadastrada.</p>";
+}
+function recoveryPanel() {
+  return panel(
+    "Recuperar cotação sem substituir a base",
+    `<p>Neste dispositivo • revisão ${box.revision}</p>${quoteSummary(s)}
+ <small>Baixe o backup primeiro. Compare os preços salvos com a versão em conflito ou um JSON V2. A recuperação acrescenta apenas respostas ausentes. Divergências ficam para revisão.</small>
+ <label>Comparar com backup JSON V2<input type=file id=quoteBackup accept=".json"></label>
+ ${button("Comparar cotações", "compareSync", "soft")}`,
+  );
+}
+function mergeQuotes(base, source) {
+  const data = structuredClone(base),
+    changes = [],
+    issues = [];
+  const add = (items, item) => {
+    items.push(structuredClone(item));
+  };
+  const known = new Set(
+    data.history.map((h) =>
+      JSON.stringify([h.listId, h.item, h.store, h.time, h.price]),
+    ),
+  );
+  let count = 0;
+  for (const l of source.lists) {
+    let target = find(data.lists, l.id);
+    const rows = l.items.flatMap((i) =>
+      Object.keys(i.prices).map((id) => ({ i, id })),
+    );
+    if (!rows.length) continue;
+    if (!target) {
+      if (data.lists.some((a) => a.name === l.name && a.school === l.school)) {
+        issues.push(l.name + " • lista com outro identificador");
+        continue;
+      }
+      target = {
+        ...newList(),
+        id: l.id,
+        name: l.name,
+        grade: l.grade,
+        group: l.group,
+        year: l.year,
+        school: l.school,
+        finance: structuredClone(l.finance),
+        state: "Rascunho",
+      };
+      const school = find(source.schools, l.school);
+      if (school && !find(data.schools, l.school)) add(data.schools, school);
+      target.items = l.items.map(({ prices, entries, ...i }) => ({
+        ...structuredClone(i),
+        prices: {},
+      }));
+    } else if (target.name !== l.name || target.school !== l.school) {
+      issues.push(l.name + " • lista divergente");
+      continue;
+    }
+    for (const { i, id } of rows) {
+      const p = find(source.suppliers, id),
+        old = find(data.suppliers, id),
+        j = find(target.items, i.id);
+      const label = [l.name, i.name, p?.name || id].join(" · ");
+      if (
+        !p ||
+        !j ||
+        j.name !== i.name ||
+        j.qty !== i.qty ||
+        (old && old.name !== p.name) ||
+        (!old && data.suppliers.some((o) => o.name === p.name)) ||
+        i.entries?.[id]?.request
+      ) {
+        issues.push(label + " • conferir vínculo ou material");
+        continue;
+      }
+      const price = i.prices[id],
+        fmt = (n) => (n === null ? "indisponível" : money(cents(n)));
+      if (Object.hasOwn(j.prices, id) || Object.hasOwn(j.entries || {}, id)) {
+        if (
+          j.prices[id] !== price ||
+          !sameJSON(j.entries?.[id], i.entries?.[id])
+        )
+          issues.push(
+            label +
+              " • base " +
+              (j.prices[id] === undefined ? "em edição" : fmt(j.prices[id])) +
+              " / origem " +
+              fmt(price) +
+              " • conferir detalhes",
+          );
+        continue;
+      }
+      if (!find(data.lists, l.id)) data.lists.push(target);
+      if (!old) add(data.suppliers, p);
+      j.prices[id] = price;
+      if (i.entries?.[id])
+        (j.entries ??= {})[id] = structuredClone(i.entries[id]);
+      const k = l.id + ":" + id;
+      if (source.positions[k] && !data.positions[k])
+        data.positions[k] = structuredClone(source.positions[k]);
+      for (const h of source.history.filter(
+        (h) => h.listId === l.id && h.store === id && h.item === i.id,
+      )) {
+        const key = JSON.stringify([
+          h.listId,
+          h.item,
+          h.store,
+          h.time,
+          h.price,
+        ]);
+        if (!known.has(key)) {
+          add(data.history, h);
+          known.add(key);
+        }
+      }
+      changes.push(label + " • " + fmt(price));
+      count++;
+    }
+  }
+  return { data: validate(data), changes, issues, count };
+}
+async function compareSync() {
+  const token = box.token,
+    remote = conflict,
+    file = $("quoteBackup")?.files[0];
+  if (!remote && !file)
+    return notify("Selecione um backup JSON V2 ou aguarde um conflito.");
+  if (busy || failed)
+    return notify("Confira a sincronização antes de comparar.");
+  try {
+    const input = file ? JSON.parse(await file.text()) : s;
+    if (input.version !== 2) throw Error();
+    const source = validate(input);
+    if (remote && file) {
+      $("quoteBackup").value = "";
+      return notify(
+        "Arquivo desmarcado. Compare primeiro o aparelho com a nuvem.",
+      );
+    }
+    const base = remote ? validate(remote.payload) : s;
+    const { data, changes, issues, count } = mergeQuotes(base, source);
+    const remaining = mergeQuotes(source, base).changes;
+    const list = (a) => a.map((i) => "<li>" + esc(i) + "</li>").join("");
+    edit(
+      "Comparar cotações",
+      `<p>Origem • ${file ? "backup JSON" : "este aparelho"}</p>${quoteSummary(source)}
+ <p>Base preservada • ${remote ? "nuvem, revisão " + remote.revision : "este aparelho"}</p>${quoteSummary(base)}
+ <p>${count} respostas ausentes · ${issues.length} para revisar</p>
+ <details open><summary>Conferir diferenças</summary><ul>${list(issues)}${list(changes)}</ul></details>
+ <details><summary>Somente na base • ${remaining.length}</summary><ul>${list(remaining)}</ul></details>
+ <p>Somente as respostas ausentes e seus vínculos serão adicionados à base. Em conflito, os demais dados locais ficarão na cópia de segurança. Confira os cadastros antes de prosseguir.</p>
+ ${button("Baixar local", "backup", "soft")}${remote ? button("Baixar nuvem", "remote", "soft") : ""}`,
+      () => {
+        if (!count) return;
+        if (
+          token !== box.token ||
+          remote !== conflict ||
+          busy ||
+          failed ||
+          localStorage.getItem(key) !== raw ||
+          (remote && remote.revision < box.revision)
+        ) {
+          notify("As versões mudaram. Compare novamente.");
+          return false;
+        }
+        if (
+          !confirm(
+            "Adicionar somente os preços ausentes e manter a base indicada?",
+          )
+        )
+          return false;
+        localCopy(s);
+        if (remote) {
+          box.revision = remote.revision;
+          conflict = null;
+        }
+        s = box.data = data;
+        save("Recuperação de " + count + " respostas de cotação");
+        page = 10;
+      },
+      count ? "Adicionar ausentes" : "Fechar",
+    );
+  } catch {
+    notify("Não foi possível validar os dados. Preserve os backups.");
+  }
+}

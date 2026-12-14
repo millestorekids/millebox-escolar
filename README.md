@@ -88,3 +88,7 @@ O assistente prioriza agendamento ou reagendamento, seguido de saldo conferido, 
 No Preview em sessão limpa, restaure [compras.json](tests/compras.json) somente para testes. A restauração substitui dados locais. No Aluno 1, registre R$ 5,00 com vencimento ontem. Confira a sugestão de R$ 15,00. Agende uma retirada em Logística e confira os assuntos. Use o próprio número e revise o texto antes de abrir. Não é preciso enviar. Teste também a quitação e o cancelamento. Para testes locais com abertura interceptada, execute `node preview.mjs` e `python tests/messages.py` com Playwright e Chromium.
 
 Sem SQL, dependências novas, credenciais, alterações no backup ou variáveis de ambiente. O Preview usa dados comerciais locais. Para reverter, restaure o deployment da V2.8 (31180d35) na Vercel e recarregue a aplicação.
+
+## Hotfix de sincronização • em homologação
+
+Consulte o [diagnóstico, recuperação dos 41%, testes e rollback](docs/HOTFIX-SYNC.md). Antes de qualquer restauração, baixe os JSONs de cada dispositivo. Use o [comparador offline](docs/conferir-cotacao.html) e a [auditoria SQL somente leitura](docs/auditoria-sync.sql). A migração 006 é opcional para contas distintas. Não é necessária para o mesmo login.

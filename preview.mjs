@@ -39,6 +39,7 @@ if (!production && process.env.MB_TEST_URL) {
     choicesEnabled: true,
   });
 }
+client.teamSync = client.syncEnabled && process.env.MB_TEAM_SYNC === "006";
 const config = "window.milleboxTest=" + JSON.stringify(client);
 const assets = [
   "style.css",
@@ -50,6 +51,7 @@ const assets = [
   "payments.js",
   "logistics.js",
   "data.js",
+  "sync.js",
   "quote.js",
   "sales.js",
   "account.js",

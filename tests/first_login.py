@@ -37,7 +37,7 @@ with sync_playwright() as w:
             p.click("[data-act=old]")
             p.wait_for_function("box.revision===1")
         else:
-            p.click("[data-act=pull]")
+            assert p.evaluate("!conflict && box.revision===1")
         assert p.evaluate("s.lists[0].items[0].name")== "Lápis"
         assert len(rows)==1
     b.close()
