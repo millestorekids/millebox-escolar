@@ -7,10 +7,14 @@ if (production && process.env.MB_V2_RELEASE !== "versions-001-approved")
 
 // A mesma chave publicável de navegador distribuída na v1. Nunca usar service_role.
 // A origem é fixa e a API do Preview aceita somente autenticação e quick-endpoint.
+// Exclusivo da branch de validação. Não promover este build.
+if (production) throw Error("Homologação não pode ser publicada em produção");
+const pilot = process.env.VERCEL_ENV === "preview" &&
+  process.env.VERCEL_GIT_COMMIT_REF === "homologacao/validar-v22";
 const client = {
-  syncEnabled: production,
-  portalEnabled:
-    production && process.env.MB_SUPPLIER_RELEASE === "portal-003-approved",
+  pilot,
+  syncEnabled: pilot,
+  portalEnabled: pilot,
   url: "https://jgscnjvsaekxzddyxjdh.supabase.co",
   key: "sb_publishable_9GeVoz4DSvMF2MDTxLsSCQ_F1Yqtd73",
 };
