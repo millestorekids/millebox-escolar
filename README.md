@@ -1,0 +1,30 @@
+# MilleBox Escolar 2.0
+
+Aplicação estática em português, sem build ou dependências de execução. Na raiz, use `python3 -m http.server 3000 --bind 127.0.0.1`. Use HTTPS ou localhost para UUID, câmera e cache offline. Para o teste, use Python com Playwright e Chromium em /usr/bin/chromium e execute `python tests/smoke.py` em outro terminal. O teste usa um perfil temporário e substitui fetch por uma implementação local.
+
+## Auditoria da base e8927fe
+
+O único arquivo da versão anterior era index.html, sem testes, CI ou configuração do banco no repositório. A revisão cobriu os seguintes fluxos.
+
+- Interface e dados compartilhavam uma lista e um fornecedor selecionado. Não havia cadastro de clientes, pedidos ou histórico. O comparativo escolhia apenas o menor preço unitário e ignorava logística.
+- A cotação salvava no localStorage por entrada válida. Texto parcial inválido podia deixar o preço anterior valendo. Não havia cursor persistido, modo individual, cache offline ou detecção de outra aba.
+- O login usava senha e renovação de sessão em memória. O upsert por usuário substituía o documento inteiro. O sinal de pendência existia só em memória. Perda de resposta, duas abas e dispositivos diferentes podiam provocar divergência. Não foi possível auditar políticas remotas a partir do repositório.
+- A IA recebia MIME e base64 e devolvia itens e notas. A conversão para linhas de texto descartava atributos extras. A restauração verificava parte da estrutura, mas substituía o estado sem reservar uma cópia. O CSV já escapava aspas e prefixos de fórmula.
+
+## Operação e arquivos
+
+- index.html, style.css e kit.svg fornecem a estrutura, navegação responsiva e ilustração. app.js reúne painel de navegação, cadastros, anexos e revisão. start.js controla eventos e ações. Comece por Escolas, Listas escolares e Fornecedores. A lista Bosque cria uma nova lista. Duplicar copia os materiais sem preços. Em Itens e IA, inclua linhas no formato `2; Lápis` ou escolha arquivo ou câmera. Revise antes de confirmar. O arquivo original pode ser anexado no cadastro da lista.
+- api.js conserva autenticação e renovação e recebe a configuração pública isolada pelo build. Nunca adicione chaves privadas ao front-end. A sessão termina ao fechar ou atualizar. O contrato quick-endpoint continua recebendo mime e data. O cliente aceita items com name e qty, notes no resultado e campos opcionais unit, brand, model, color, size, specs, category, notes, uncertain e illegible. A extração depende do que o Gemini devolver. Nenhuma alteração na função ou modelo.
+- quote.js guarda posição e modo por lista e fornecedor, inclusive digitação incompleta. Preços são unitários. Vazio significa pendente, null significa indisponível. O histórico registra mudanças confirmadas na saída do campo ou avanço. Pular mantém os valores. Abra Cotações para retomar. Os filtros são reaplicados ao mudar de modo ou avançar.
+- sales.js agrupa compras por fornecedor. O cálculo testa o menor preço por item em cada subconjunto de até oito fornecedores ativos. Com mais lojas, compara a divisão geral e cada loja isolada. A heurística pode perder combinações que exigem redistribuição para atingir mínimos. O mínimo e o limite de desconto consideram o subtotal antes do desconto. Frete e deslocamento são somados uma vez por loja utilizada. Informe zero para despesas que não se aplicam. Ajuste vencedores no mapa.
+- Financeiro calcula em centavos. Venda = produtos líquidos + logística + custos extras + percentual sobre produtos líquidos + serviço fixo − desconto ao cliente. Lucro bruto desconta produtos, estimado desconta o custo total. Orçamentos congelam os valores e os materiais por aluno. O painel soma pedidos confirmados até entregues e considera realizados apenas os entregues, usando custo real informado. Envio, pagamento, compra e entrega são acompanhados por status manual, sem disparos de mensagens, cobrança ou rastreamento externo. Datas em America/Sao_Paulo.
+
+## Persistência e homologação
+
+data.js lê a chave antiga millebox-v2 apenas na primeira abertura e usa millebox:2.0 para documento, revisão e fila compactada na última alteração. Mantém preços e itens repetidos. Configurações permite exportar JSON, CSV da lista atual e recuperar JSON v1 ou v2. Restaurar cria uma cópia local anterior. Anexos originais usam IndexedDB e ficam fora do JSON e da nuvem. Logotipos são referências por URL. Use perfil privado dedicado por conta, sem navegação anônima. Sair mantém o rascunho acessível no dispositivo. Não há criptografia local. Limpar o navegador, atingir a cota ou perder o aparelho pode causar perda de dados. Mantenha backups externos. Use uma aba por vez. O alerta de divergência entre abas exige exportar antes de recarregar.
+
+sw.js armazena apenas arquivos estáticos após a primeira carga online. Incremente cacheName ao alterar esses arquivos e feche as abas anteriores para ativar a atualização. A IA, autenticação e sincronização requerem rede.
+
+Em projeto isolado de homologação, revisar e aplicar migrations/001_millebox_versions.sql por operador autorizado e configurar o build de Preview conforme HOMOLOGACAO.md. Verificar isolamento com dois usuários, recusa de acesso anônimo e de UPDATE/DELETE, colisão de revisão e retomada após queda. Nenhum SQL foi executado nesta entrega. Para voltar à v1, servir o código anterior mantendo a tabela nova intacta. Alterações v2 não são convertidas de volta à v1.
+
+O login vincula os dados locais ao identificador da conta após confirmação. A versão antiga na nuvem só é lida por ação explícita. A tabela nova mantém snapshots imutáveis por usuário e revisão. A chave única bloqueia gravações concorrentes da mesma revisão. O token identifica tentativas repetidas. A sincronização exige confirmação do servidor e tenta novamente após erro ou reconexão durante a sessão. Em conflito, baixe as versões e escolha uma em Configurações. Não há mesclagem automática. O versionamento é do documento inteiro. Antes de escalar, dimensione armazenamento e retenção de snapshots e valide privacidade e políticas de acesso em homologação.

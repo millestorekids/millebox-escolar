@@ -1,0 +1,325 @@
+const stages = [
+  "Rascunho",
+  "Enviado",
+  "Aguardando pagamento",
+  "Confirmado",
+  "Em compra",
+  "Aguardando entrega",
+  "Entregue",
+  "Cancelado",
+];
+const stage = (d) => stages.indexOf(d.state);
+const metrics = (rows) =>
+  `<div class=metrics>${rows.map(([name, value, n]) => button(`<span>${icon(n)}${name}</span><b>${value}</b>`, "go:" + n, "metric")).join("")}</div>`;
+function totals() {
+  const sold = s.deals.filter((d) => stage(d) >= 3 && stage(d) <= 6);
+  const sum = (a, k) => a.reduce((v, d) => v + d[k], 0);
+  const delivered = sold.filter((d) => stage(d) === 6);
+  return metrics([
+    ["Faturamento", money(sum(sold, "sale")), 8],
+    ["Custos previstos", money(sum(sold, "cost")), 8],
+    ["Lucro estimado", money(sum(sold, "sale") - sum(sold, "cost")), 8],
+    [
+      "Lucro realizado",
+      money(sum(delivered, "sale") - sum(delivered, "actual")),
+      8,
+    ],
+  ]);
+}
+function stats() {
+  const sessions = active().flatMap((l) =>
+    stores()
+      .filter(
+        (p) =>
+          s.positions[l.id + ":" + p.id] || l.items.some((i) => answered(i, p)),
+      )
+      .map((p) => progress(l, p)),
+  );
+  const done = sessions.filter((a) => a.total && a.total === a.done).length;
+  return metrics([
+    ["Listas ativas", active().length, 1],
+    ["Em cotação", sessions.length - done, 2],
+    ["Cotações concluídas", done, 11],
+    ...stages
+      .slice(1, 6)
+      .map((name, i) => [
+        i === 0 ? "Orçamentos enviados" : name,
+        s.deals.filter((d) => stage(d) === i + 1).length,
+        i ? 7 : 6,
+      ]),
+  ]);
+}
+function home() {
+  return `<div class=hero><div><small>MILLEBOX ESCOLAR</small><h1>Material escolar<br>sem complicação.</h1>${button(icon(2) + " Cotação rápida", "go:2", "gold")}${button("＋ Nova lista", "edit:lists", "outline")}</div><img src="./kit.svg" alt=""></div>
+ <h2>Visão geral</h2>${stats()}<h2>Resumo financeiro</h2>${totals()}<h2>Atividades recentes</h2><section>${events(5)}</section>`;
+}
+function events(n) {
+  return (
+    s.events
+      .slice(0, n)
+      .map(
+        (e) =>
+          `<article>${esc(e.message)} <small>${date(e.time)}</small></article>`,
+      )
+      .join("") || "Crie uma lista para começar."
+  );
+}
+function reports() {
+  return (
+    stats() +
+    totals() +
+    panel("Histórico de atividades", events()) +
+    button("Exportar CSV da lista atual", "csv")
+  );
+}
+function offers(i, ps = stores()) {
+  return ps
+    .filter((p) => Number.isFinite(i.prices[p.id]))
+    .sort((a, b) => i.prices[a.id] - i.prices[b.id]);
+}
+function plan(ps, manual = false) {
+  const groups = new Map(),
+    lines = [],
+    l = list();
+  let products = 0,
+    extra = 0,
+    missing = 0;
+  for (const [j, i] of l.items.entries()) {
+    const a = offers(i, ps),
+      p = manual ? find(a, i.winner || manual.lines[j]?.id) : a[0];
+    if (!p) {
+      missing++;
+      lines.push(null);
+      continue;
+    }
+    const cost = cents(i.prices[p.id]) * i.qty;
+    const g = groups.get(p) || { subtotal: 0, items: [] };
+    g.subtotal += cost;
+    g.items.push(i);
+    groups.set(p, g);
+    lines.push({ id: p.id, store: p.name, name: i.name, qty: i.qty, cost });
+  }
+  let valid = !!lines.length && !missing;
+  for (const [p, g] of groups) {
+    g.short = g.subtotal < cents(p.minimum);
+    g.blocked = p.delivery === "Sem entrega" && p.pickup === "Sem retirada";
+    if (g.short || g.blocked) valid = false;
+    g.discount =
+      g.subtotal >= cents(p.threshold)
+        ? Math.round((g.subtotal * (+p.discount || 0)) / 100)
+        : 0;
+    g.extra = cents(p.freight) + cents(p.trip);
+    products += g.subtotal - g.discount;
+    extra += g.extra;
+  }
+  return {
+    valid,
+    missing,
+    products,
+    extra,
+    total: products + extra,
+    lines,
+    groups,
+  };
+}
+function scenarios() {
+  const ps = stores(),
+    single = ps.map((p) => plan([p])),
+    split = plan(ps);
+  let best = null;
+  function consider(a) {
+    if (a.valid && (!best || a.total < best.total)) best = a;
+  }
+  single.forEach(consider);
+  consider(split);
+  if (ps.length <= 8) {
+    for (let mask = 1; mask < 2 ** ps.length - 1; mask++)
+      consider(plan(ps.filter((_, j) => mask & (1 << j))));
+  }
+  const recommended = best || split;
+  return { single, split, best, recommended, selected: plan(ps, recommended) };
+}
+function comparisonCost(a) {
+  return a.valid ? money(a.total) : "Inviável ou incompleta";
+}
+function compare() {
+  const l = list(),
+    ps = stores();
+  if (!l) return empty("Cadastrar lista", 1);
+  if (!ps.length) return empty("Cadastrar fornecedor", 3);
+  const { single, split, best, recommended, selected } = scenarios();
+  const integral = single.filter((a) => a.valid).map((a) => a.total);
+  return (
+    picker() +
+    panel(
+      "Cenários de compra",
+      `<p>Menor preço por item, com logística • ${comparisonCost(split)}</p>
+ ${ps.map((p, j) => `<p>Somente ${esc(p.name)} • ${comparisonCost(single[j])}</p>`).join("")}
+ <b>Recomendação • ${comparisonCost(recommended)}</b>
+ <p>Economia potencial frente à melhor compra integral • ${best && integral.length ? money(Math.min(...integral) - best.total) : "—"}</p>
+ <small>Estimativa por menor preço nos grupos de lojas, com mínimo, frete, deslocamento e descontos. Acima de 8 lojas, compara apenas compras integrais e a divisão geral. Não garante o ótimo global.</small>`,
+    ) +
+    panel(
+      "Preços unitários",
+      `<div class=scroll><table><tr>${["Item", "Qtd.", ...ps.map((p) => p.name), "Menor", "Maior", "Diferença", "Recomendado", "Selecionado"].map((t) => "<th>" + esc(t) + "</th>").join("")}</tr>
+ ${l.items
+   .map((i, j) => {
+     const a = offers(i),
+       lo = i.prices[a[0]?.id],
+       hi = i.prices[a.at(-1)?.id];
+     return `<tr><td>${esc(i.name)}</td><td>${i.qty}</td>${ps
+       .map((p) => {
+         const v = i.prices[p.id];
+         return `<td class="${Number.isFinite(v) && v === lo ? "low" : ""}">${v === null ? "Sem estoque" : v === undefined ? "Pendente" : money(cents(v)) + "<br><small>Total " + money(cents(v) * i.qty) + "</small>"}</td>`;
+       })
+       .join("")}
+ ${[lo, hi, hi - lo].map((v) => "<td>" + (Number.isFinite(v) ? money(cents(v)) : "—") + "</td>").join("")}
+ <td>${esc(best?.lines[j]?.store || "—")}</td><td>${select("winner", "", [{ id: "", name: "Auto · " + (recommended.lines[j]?.store || "—") }, ...a, ...(i.winner && !find(a, i.winner) ? [{ id: i.winner, name: "Rever escolha" }] : [])], i.winner, 'data-win="' + i.id + '"')}</td></tr>`;
+   })
+   .join("")}</table></div>`,
+    ) +
+    panel(
+      "Compras por fornecedor",
+      shopping(selected) + button("Ver financeiro", "go:8"),
+    )
+  );
+}
+function shopping(a) {
+  return (
+    [...a.groups]
+      .map(
+        ([
+          p,
+          g,
+        ]) => `<article><b>${esc(p.name)} · ${money(g.subtotal - g.discount + g.extra)}</b>
+ <p>Desconto ${money(g.discount)} · Logística ${money(g.extra)} ${g.short ? "⚠ Abaixo do mínimo" : ""} ${g.blocked ? "⚠ Sem entrega ou retirada" : ""}</p>
+ ${g.items.map((i) => `<div>${i.qty} × ${esc(i.name)}</div>`).join("")}</article>`,
+      )
+      .join("") + `<p>${a.missing} sem oferta · ${comparisonCost(a)}</p>`
+  );
+}
+const costs = {
+  margin: "Acréscimo de serviço (%)",
+  fixed: "Serviço fixo",
+  shipping: "Frete adicional",
+  pack: "Embalagem",
+  travel: "Deslocamento adicional",
+  parking: "Estacionamento",
+  tolls: "Pedágios",
+  fees: "Taxas de pagamento",
+  discount: "Desconto ao cliente",
+  other: "Outros custos",
+};
+function calc() {
+  const a = scenarios().selected,
+    f = list().finance;
+  const cost =
+    a.total +
+    Object.keys(costs)
+      .slice(2)
+      .filter((k) => k !== "discount")
+      .reduce((sum, k) => sum + cents(f[k]), 0);
+  const sale =
+    cost +
+    Math.round((a.products * (+f.margin || 0)) / 100) +
+    cents(f.fixed) -
+    cents(f.discount);
+  return { a, cost, sale };
+}
+function summary() {
+  const { a, cost, sale } = calc();
+  return (
+    "<p>Margem sobre a venda · " +
+    (sale > 0
+      ? ((sale - cost) / sale).toLocaleString("pt-BR", {
+          style: "percent",
+          maximumFractionDigits: 2,
+        })
+      : "—") +
+    "</p>" +
+    `${a.valid ? "" : "<b>Prévia parcial • confira o mapa comparativo</b>"}
+ ${[
+   ["Produtos líquidos", a.products],
+   ["Logística das lojas", a.extra],
+   ["Custo total", cost],
+   ["Venda / receita prevista", sale],
+   ["Lucro bruto", sale - a.products],
+   ["Lucro estimado", sale - cost],
+ ]
+   .map(([k, v]) => `<p>${k} <b>${money(v)}</b></p>`)
+   .join("")}`
+  );
+}
+function finance() {
+  return (
+    totals() +
+    (list()
+      ? picker() +
+        panel(
+          "Custos adicionais e serviço",
+          `<small>Valores em reais. O acréscimo incide sobre o custo líquido dos produtos. A margem é o lucro dividido pela venda. Os custos são repassados ao cliente.</small><div id=costs class=grid>${Object.entries(
+            costs,
+          )
+            .map(([k, t]) =>
+              field(k, t, list().finance[k], "number", "min=0 step=0.01"),
+            )
+            .join("")}</div>`,
+        ) +
+        panel(
+          "Resultado da lista",
+          "<div id=summary>" +
+            summary() +
+            "</div>" +
+            button("Mapa comparativo", "go:11", "soft") +
+            button("Criar orçamento", "budget"),
+        )
+      : empty("Criar lista", 1))
+  );
+}
+function budget() {
+  if (!list()) return go(1);
+  const { a, sale, cost } = calc();
+  if (!a.valid || sale < 0)
+    return notify("Confira preços, descontos e mínimos no comparativo.");
+  if (!s.clients.length) return notify("Cadastre um cliente primeiro.");
+  edit(
+    "Novo orçamento • " + money(sale),
+    select("client", "Cliente", s.clients) +
+      field("student", "Aluno", "", "text", "required"),
+    (v) => {
+      s.deals.unshift({
+        ...v,
+        id: uid(),
+        name: list().name,
+        list: list().id,
+        lines: a.lines,
+        cost,
+        sale,
+        state: stages[0],
+        time: Date.now(),
+      });
+      save("Orçamento criado • " + v.student);
+      page = 6;
+    },
+  );
+}
+function deals() {
+  const a = s.deals.filter((d) => (page === 6 ? stage(d) < 2 : stage(d) >= 2));
+  return (
+    (page === 6
+      ? list()
+        ? picker() + button("Novo orçamento", "budget")
+        : button("Criar lista", "go:1")
+      : button("Abrir orçamentos", "go:6")) +
+    a
+      .map((d) =>
+        panel(
+          esc(d.student) + " · " + money(d.sale),
+          `${esc(find(s.clients, d.client)?.name)} · ${esc(d.name)} · ${date(d.time)}
+ <p>${esc(d.state)}</p><details><summary>Materiais</summary>${d.lines.map((i) => `<div>${esc(i.store)} · ${esc(i.qty)} × ${esc(i.name)}</div>`).join("")}</details>${button("Atualizar status", "stage:" + d.id)}`,
+        ),
+      )
+      .join("") +
+    (a.length ? "" : "<p>Nenhum registro nesta etapa.</p>")
+  );
+}
