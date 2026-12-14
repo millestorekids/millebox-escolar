@@ -1,4 +1,4 @@
-name: Verificar produção MilleBox 2.7
+name: Verificar produção MilleBox 2.8
 on:
   push:
     branches: [verificacao/producao-v22]
@@ -35,7 +35,8 @@ jobs:
               assert.ok(await page.evaluate(()=>typeof smartBudget==='function' && smartPrice(5801,2500,7935,200).floor===7735));
               assert.ok(await page.evaluate(()=>typeof purchaseDialog==='function' && purchaseGroups([]).length===0));
               assert.ok(await page.evaluate(()=>typeof receiptDialog==='function' && balance({state:'Confirmado',sale:2000,ledger:{entries:[{amount:801}]}}).left===1199));
-              console.log('::notice::'+host+' V2.7 OK');
+              assert.ok(await page.evaluate(()=>typeof dispatchDialog==='function' && packed({dispatch:{checked:[true]}}) && !packed({dispatch:{checked:[false]}})));
+              console.log('::notice::'+host+' V2.8 OK');
               assert.ok(await page.locator('main').isHidden());
               assert.equal(await page.locator('aside button').count(),0);
               assert.equal(await page.locator('#login input[type=checkbox]').count(),2);
