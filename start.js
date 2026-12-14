@@ -7,6 +7,8 @@ document.addEventListener("click", async (e) => {
   const row = b.closest("[data-item]");
   try {
     switch (op) {
+      case "family":
+        return family(k, id);
       case "removeSupplier":
         return removeSupplier(find(s.suppliers, k));
       case "removeQuote":
@@ -72,6 +74,8 @@ document.addEventListener("click", async (e) => {
           ...structuredClone(l),
           ...newList(),
           portalQuotes: [],
+          leadId: undefined,
+          reviewedAt: undefined,
           archived: false,
           state: "Rascunho",
           name: l.name + " (cópia)",
@@ -179,6 +183,8 @@ document.addEventListener("click", async (e) => {
         return restore(JSON.parse(localStorage.getItem(key + ":copia:" + k)));
       case "logout":
         if (busy) return notify("Aguarde a sincronização.");
+        leads = [];
+        leadFilter = "";
         session = null;
         conflict = null;
         cloud = "";

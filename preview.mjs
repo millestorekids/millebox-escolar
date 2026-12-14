@@ -9,6 +9,8 @@ if (production && process.env.MB_V2_RELEASE !== "versions-001-approved")
 // A origem é fixa e a API do Preview aceita somente autenticação e quick-endpoint.
 const client = {
   syncEnabled: production,
+  parentsEnabled:
+    production && process.env.MB_PARENT_RELEASE === "parents-004-approved",
   portalEnabled:
     production && process.env.MB_SUPPLIER_RELEASE === "portal-003-approved",
   url: "https://jgscnjvsaekxzddyxjdh.supabase.co",
@@ -30,6 +32,10 @@ const assets = [
   "start.js",
   "prices.js",
   "requests.js",
+  "parents.js",
+  "pais.html",
+  "orcamento.html",
+  "public.js",
   "fornecedor.html",
   "fornecedor.js",
 ];
