@@ -20,7 +20,8 @@ if (!/^sb_publishable_[a-zA-Z0-9_-]+$/.test(client.key))
   throw Error("Configuração pública inválida");
 // Em Preview, a integração completa só pode usar outro projeto.
 client.choicesEnabled =
-  production && process.env.MB_CHOICES_RELEASE === "choices-005";
+  production && client.parentsEnabled && client.portalEnabled &&
+  (process.env.MB_CHOICES_RELEASE ?? "choices-005") === "choices-005";
 if (!production && process.env.MB_TEST_URL) {
   const { MB_TEST_URL: url, MB_TEST_PUBLIC_KEY: key } = process.env;
   if (

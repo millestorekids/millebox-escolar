@@ -35,9 +35,9 @@ Para materiais com variações, a referência é o menor custo ativo, disponíve
 
 ## Publicação e reversão
 
-Após aprovação explícita e recuperação confirmada, confira produção com a consulta, aplique somente 005 se ausente, verifique privilégios e ative MB_CHOICES_RELEASE=choices-005 em Production. Preserve as demais flags. Faça merge da branch revisada e deploy normal da main, sem promover o build de teste. Confira login, links anteriores, sincronização, fotos e confirmação antes da divulgação.
+A migração 005 foi confirmada no projeto da loja. Não a repita. Este release habilita as escolhas em produção com as flags dos dois portais ativas. MB_CHOICES_RELEASE é opcional. Use disabled para pausar as integrações da 005 em um novo deploy e choices-005 para reativá-las. Preserve as demais flags. Nunca promova builds de homologação.
 
-Para reverter, pause novas emissões, preserve os retornos, volte ao deployment a88f21d na Vercel e retire a flag do próximo build. Para bloquear também os acessos pela API, use docs/pausa-005.sql. Não exclua tabelas, objetos, versões ou políticas. Os links anteriores de /orcamento, /fornecedor e /pais permanecem nas funções antigas. Evite editar listas com variações no código antigo, que ignora esses preços. Para retomar, restaure as concessões indicadas nos comentários do arquivo de pausa e publique a versão corrigida.
+Para reverter, pause novas emissões, preserve os retornos e restaure o deployment a88f21d na Vercel. Para bloquear também os acessos pela API, use docs/pausa-005.sql. Não exclua tabelas, objetos, versões ou políticas. Os links anteriores de /orcamento, /fornecedor e /pais permanecem nas funções antigas. Evite editar listas com variações no código antigo, que ignora esses preços. Para retomar, restaure as concessões indicadas nos comentários do arquivo de pausa e publique a versão corrigida.
 
 ## Testes reproduzíveis
 
