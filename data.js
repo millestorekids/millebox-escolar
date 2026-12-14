@@ -64,6 +64,9 @@ function validate(x) {
     !Object.values(x.positions).every(record) ||
     !x.lists.every(
       (l) =>
+        (!l.portalQuotes ||
+          (records(l.portalQuotes) &&
+            l.portalQuotes.every((q) => validId(q.sourceId)))) &&
         l.finance &&
         record(l.finance) &&
         records(l.items) &&
@@ -355,6 +358,7 @@ async function login(e) {
     persist();
     render();
     await sync();
+    pollQuotes();
   } catch {
     notify("Falha de acesso. Confira os dados e a conexão.");
   } finally {

@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="robots" content="noindex,nofollow" />
+    <title>Responder cotação • MilleBox Escolar</title>
+    <link rel="stylesheet" href="./style.css" />
+    <style>
+      body {
+        padding: 0;
+      }
+      main {
+        max-width: 700px;
+        padding: 18px 16px 60px;
+      }
+      header {
+        background: #104e58;
+        color: white;
+        padding: 18px;
+        border-radius: 16px;
+      }
+      header strong {
+        font-size: 21px;
+      }
+      h1 {
+        font-size: 26px;
+        margin: 26px 0 8px;
+      }
+      #progress {
+        background: #f3f6fa;
+        position: sticky;
+        top: 0;
+        z-index: 1;
+        padding: 10px 0;
+      }
+      input[type="checkbox"] {
+        display: inline-block;
+        min-height: auto;
+        width: 22px;
+        height: 22px;
+        vertical-align: middle;
+        accent-color: #168078;
+      }
+      input:disabled {
+        background: #edf1f3;
+      }
+      section {
+        scroll-margin-top: 90px;
+      }
+      #notice:not(:empty) {
+        color: #104e58;
+        position: static;
+        transform: none;
+        background: none;
+        padding: 0;
+        max-width: 100%;
+        width: auto;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header><strong>MilleBox Escolar</strong>Fornecedores</header>
+      <h1>Cotação de materiais</h1>
+      <p id="notice" role="status">Abrindo solicitação…</p>
+      <form hidden>
+        <strong id="shop"></strong>
+        <p id="deadline"></p>
+        <div id="progress">
+          <b id="count"></b><progress value="0" max="1"></progress>
+        </div>
+        <div id="materials"></div>
+        <section id="terms">
+          <h2>Condições da proposta</h2>
+          <label
+            >Modalidade<select name="mode">
+              <option>Retirada</option>
+              <option>Entrega</option>
+            </select></label
+          >
+          <label
+            >Prazo para entrega ou retirada<input
+              name="lead"
+              required
+              maxlength="100"
+              placeholder="Ex.: 2 dias úteis"
+          /></label>
+          <label
+            >Frete (R$)<input
+              name="freight"
+              inputmode="decimal"
+              value="0"
+              required
+          /></label>
+          <label
+            >Desconto comercial (%)<input
+              name="discount"
+              inputmode="decimal"
+              value="0"
+              required
+          /></label>
+          <label>Válida até<input name="valid" type="date" required /></label>
+        </section>
+        <p id="saved"></p>
+        <button class="wide" type="submit">Conferir e enviar cotação</button>
+      </form>
+      <dialog>
+        <h2>Revise a proposta</h2>
+        <div id="review"></div>
+        <footer>
+          <button class="soft" id="back">Corrigir</button
+          ><button id="send">Enviar definitivamente</button>
+        </footer>
+      </dialog>
+    </main>
+    <script src="./config.js"></script>
+    <script src="./fornecedor.js"></script>
+  </body>
+</html>

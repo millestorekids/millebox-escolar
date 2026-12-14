@@ -7,6 +7,10 @@ document.addEventListener("click", async (e) => {
   const row = b.closest("[data-item]");
   try {
     switch (op) {
+      case "reuse":
+        return historyReview();
+      case "requests":
+        return openRequests();
       case "go":
         modal.close();
         return go(k);
@@ -63,6 +67,7 @@ document.addEventListener("click", async (e) => {
         const copy = {
           ...structuredClone(l),
           ...newList(),
+          portalQuotes: [],
           archived: false,
           state: "Rascunho",
           name: l.name + " (cópia)",
@@ -90,7 +95,7 @@ document.addEventListener("click", async (e) => {
             .filter((h) => h.store === k)
             .map(
               (h) =>
-                `<article>${esc(h.list)} · ${esc(h.name)} · ${h.price === null ? "Indisponível" : money(cents(h.price))} · ${date(h.time)}</article>`,
+                `<article>${esc(h.list)} · ${esc(h.name)} · ${h.price === null ? "Indisponível" : money(cents(h.price))} · ${date(h.time)} · ${esc(h.origin || "Anterior")} · ${esc(h.brand)} ${esc(h.unit)} · ${esc(h.valid || "Sem validade")} ${esc(h.alternative)}</article>`,
             )
             .join("") || "Sem preços registrados.",
           () => {},
@@ -244,7 +249,7 @@ document.addEventListener("focusout", (e) => {
 document.addEventListener("change", async (e) => {
   const t = e.target,
     c = t.closest("[data-item]");
-  if (c && ["price", "availability"].includes(t.name))
+  if (c && ["price", "availability", "valid", "found", "note"].includes(t.name))
     historyEntry(find(list().items, c.dataset.item));
   if (t.hasAttribute("data-switch")) {
     query = "";
