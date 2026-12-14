@@ -32,3 +32,7 @@ O login vincula os dados locais ao identificador da conta após confirmação. A
 ## Fotos, variações e escolhas individuais • homologação após V2.3.1
 
 Consulte [configuração, testes, regras comerciais e rollback](docs/ESCOLHAS.md). A migração incremental 005 não é executada pelo build. O Preview padrão oferece cadastro e simulação no próprio aparelho. As confirmações, os novos envios do fornecedor e o Storage exigem configuração integrada. A V2.4 permanece em branch separada.
+
+## V2.4 em homologação
+
+[Banco de preços, cálculo de indicadores, roteiro e rollback](docs/BANCO-24.md). O módulo usa o histórico da conta e os custos das variações aprovadas. Não requer nova migração.

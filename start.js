@@ -7,6 +7,8 @@ document.addEventListener("click", async (e) => {
   const row = b.closest("[data-item]");
   try {
     switch (op) {
+      case "bank":
+        return bankAction(k);
       case "family":
         return family(k, id);
       case "removeSupplier":

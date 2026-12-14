@@ -61,7 +61,15 @@ function currentOffer(i, p) {
   const v = details(i, p).valid;
   return (!v || v >= spToday()) && (!p.portal || p.valid >= spToday());
 }
+function liveHistory() {
+  return new Set(
+    bankRows(s, spToday())
+      .filter((h) => h.state === "Vigente" && h.original)
+      .map((h) => h.original),
+  );
+}
 function historyReview() {
+  const validHistory = liveHistory();
   const l = list();
   const candidates = [];
   const content = l.items
@@ -74,7 +82,7 @@ function historyReview() {
    matches
      .slice(0, 12)
      .map(({ h, type, p }) => {
-       const live = h.valid && h.valid >= spToday() && Number.isFinite(h.price);
+       const live = validHistory.has(h);
        const usable =
          live && type === "Exata" && !answered(i, p) && !details(i, p).updated;
        return `<p>${type} · ${esc(p.name)} · ${date(h.time)} · ${esc(h.origin || "Registro anterior")} · ${esc(h.brand)} ${esc(h.unit)} · ${h.price === null ? "Indisponível" : money(cents(h.price))} · ${live ? "Válido até " + esc(h.valid) : "Referência • recotar"}
@@ -88,10 +96,11 @@ function historyReview() {
     "Histórico de preços",
     `<p>Compare marca, unidade e especificações. Itens prováveis, diferentes, vencidos ou sem validade exigem nova cotação.</p>${content}`,
     () => {
+      const stillLive = liveHistory();
       let changed = 0;
       for (const t of $("form").querySelectorAll("[name=reuse]:checked")) {
         const { i, p, h } = candidates[t.value];
-        if (answered(i, p) || h.valid < spToday()) continue;
+        if (answered(i, p) || !stillLive.has(h)) continue;
         i.prices[p.id] = h.price;
         i.entries ??= {};
         i.entries[p.id] = {
@@ -214,7 +223,7 @@ async function pollQuotes() {
       Array.isArray(data) &&
       receiveQuotes(data) &&
       !modal.open &&
-      [0, 11].includes(page)
+      [0, 11, 13].includes(page)
     )
       render();
   } catch {
@@ -405,8 +414,12 @@ function removeSupplier(p) {
         for (const l of next.lists) {
           eraseColumn(l, p.id);
           for (const i of l.items)
-            if (i.variants)
+            if (i.variants) {
               i.variants = i.variants.filter((v) => v.supplier !== p.id);
+              for (const v of i.variants)
+                if (v.priceLog)
+                  v.priceLog = v.priceLog.filter((h) => h.supplier !== p.id);
+            }
           for (const q of l.portalQuotes || [])
             if (q.sourceId === p.id) eraseColumn(l, q.id);
           if (l.portalQuotes)
