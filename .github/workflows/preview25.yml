@@ -1,0 +1,17 @@
+name: Conferir Preview 2.5
+on:
+  push:
+    branches: [verificacao/preview25]
+permissions: {}
+jobs:
+  conferir:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - run: |
+          origin=https://millebox-escolar-git-feature-v25-orcamentos-millestorekids.vercel.app
+          curl -fsS "$origin/" -o index.html -w '%{http_code}'
+          grep -q 'smart.js' index.html
+          curl -fsS "$origin/smart.js" -o smart.js
+          grep -q 'function smartBudget' smart.js
+          echo '::notice::Preview 2.5 acessível e simulador presente'
