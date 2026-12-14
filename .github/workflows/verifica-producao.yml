@@ -1,4 +1,4 @@
-name: Verificar produção MilleBox 2.2
+name: Verificar produção MilleBox 2.2.1
 on:
   push:
     branches: [verificacao/producao-v22]
@@ -25,9 +25,27 @@ jobs:
                 assert.ok(r.ok());
                 assert.ok(['escolar.millestorekids.com.br','millebox-escolar.vercel.app'].includes(new URL(page.url()).hostname));
               };
+              await page.route('**/*', route => {
+                const req=route.request();
+                return req.method()==='GET' && new URL(req.url()).hostname===host ? route.continue() : route.abort();
+              });
+              await page.addInitScript(() => localStorage.setItem('millebox-v2',JSON.stringify({
+                school:'Verificação local', suppliers:[{id:'local',name:'Local'}],
+                items:[{id:'item',qty:1,name:'Item',prices:{local:1}}]
+              })));
               await open('/');
               await page.locator('#heading').filter({hasText:'Dashboard'}).waitFor();
               assert.ok(await page.evaluate(()=>window.milleboxTest?.portalEnabled===true && window.milleboxTest.syncEnabled===true && !window.milleboxTest.pilot));
+              await page.locator('aside [data-act="go:3"]').click();
+              await page.locator('[data-act="removeSupplier:local"]').click();
+              await page.locator('dialog input[required][type=checkbox]').waitFor();
+              await page.locator('dialog [data-act=close]').click();
+              await page.locator('aside [data-act="go:2"]').click();
+              await page.getByRole('button',{name:'Excluir cotação',exact:true}).click();
+              await page.locator('dialog input[required][type=checkbox]').waitFor();
+              await page.locator('dialog [data-act=close]').click();
+              assert.equal(await page.locator('aside [data-act="go:12"]').count(),0);
+              console.log('::notice::'+host+' V2.2.1: ambos os diálogos de exclusão abertos e cancelados, V2.3 ausente');
               await page.setViewportSize({width:390,height:844});
               await open('/entrar.html');
               await page.locator('#login input[type=password]').waitFor();
