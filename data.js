@@ -137,7 +137,11 @@ function status() {
     : (!navigator.onLine
         ? "Sem conexão — dados salvos localmente"
         : cloud || "Salvo neste aparelho") +
-      (box.pending ? " • Sincronização pendente" : "");
+      (aiOnly
+        ? " • Preview sem sincronização"
+        : box.pending
+          ? " • Sincronização pendente"
+          : "");
 }
 function persist() {
   try {
@@ -160,7 +164,7 @@ function save(message) {
   box.token = uid();
   box.pending = true;
   cloud = conflict ? "Conflito • abra Configurações" : "";
-  if (persist() && session && !conflict) {
+  if (persist() && session && !aiOnly && !conflict) {
     clearTimeout(timer);
     timer = setTimeout(sync, 800);
   }
@@ -197,7 +201,8 @@ function restore(data, remote) {
 }
 const endpoint = "/rest/v1/millebox_versions";
 async function sync() {
-  if (!session || busy || failed || !navigator.onLine || conflict) return;
+  if (aiOnly || !session || busy || failed || !navigator.onLine || conflict)
+    return;
   const user_id = session.user.id;
   if (box.owner && box.owner !== user_id)
     return notify("Rascunho de outra conta. Use um perfil separado.");
@@ -278,10 +283,15 @@ function settings() {
         "Login, sincronização e IA exigem configuração do Supabase de testes. Use somente dados fictícios.",
       ) + backupSettings()
     : panel(
-        "Conta Supabase",
-        session
-          ? `${esc(session.user.email)} <div>${button("Sincronizar agora", "sync")} ${button("Sair", "logout", "soft")} ${button("Recuperar versão 1 da nuvem", "old", "soft")}</div>`
-          : `<form id="login">${field("email", "E-mail", "", "email")}${field("password", "Senha", "", "password")}<button>Entrar</button></form>Entre novamente após fechar a página. Use um perfil de navegador por conta.`,
+        aiOnly ? "Preview • Login e IA reais" : "Conta Supabase",
+        (aiOnly
+          ? "<p>Use sua conta do MilleBox. Os arquivos enviados serão processados pela IA real. As cotações ficam somente neste navegador. Não use dados de clientes.</p>"
+          : "") +
+          (session
+            ? aiOnly
+              ? esc(session.user.email) + button("Sair", "logout", "soft")
+              : `${esc(session.user.email)} <div>${button("Sincronizar agora", "sync")} ${button("Sair", "logout", "soft")} ${button("Recuperar versão 1 da nuvem", "old", "soft")}</div>`
+            : `<form id="login">${field("email", "E-mail", "", "email")}${field("password", "Senha", "", "password")}<button>Entrar</button></form>Entre novamente após fechar a página. Use um perfil de navegador por conta.`),
       ) + backupSettings();
 }
 function backupSettings() {
@@ -321,6 +331,7 @@ async function login(e) {
     if (box.owner && box.owner !== result.user.id)
       return notify("Este aparelho contém dados de outra conta.");
     if (
+      !aiOnly &&
       !box.owner &&
       !confirm("Vincular os dados deste navegador a esta conta?")
     )

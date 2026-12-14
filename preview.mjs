@@ -1,4 +1,5 @@
 import { mkdirSync, copyFileSync, writeFileSync, readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 const {
   VERCEL_ENV,
@@ -33,7 +34,29 @@ for (const name of assets) {
   copyFileSync(name, "dist/" + name);
   hash.update(readFileSync(name));
 }
-const config = "window.milleboxTest=" + JSON.stringify({ url, key });
+// O Preview da branch aprovada só usa Auth e IA do projeto existente.
+let client = { url, key };
+if (
+  !url &&
+  VERCEL_ENV === "preview" &&
+  process.env.VERCEL_GIT_COMMIT_REF === "feature/millebox-v2"
+) {
+  const source = execFileSync(
+    "git",
+    ["show", "e8927fea0755b983b81d0a5bb8a9b0e9b0003229:index.html"],
+    { encoding: "utf8" },
+  );
+  const publicClient = source.match(
+    /pub[.]value='(sb_publishable_[a-zA-Z0-9_-]+)'/,
+  );
+  if (!publicClient) throw Error("Configuração pública v1 indisponível");
+  client = {
+    url: "https://jgscnjvsaekxzddyxjdh.supabase.co",
+    key: publicClient[1],
+  };
+  console.log("Preview com autenticação e IA. Banco de cotações desabilitado.");
+}
+const config = "window.milleboxTest=" + JSON.stringify(client);
 writeFileSync("dist/config.js", config);
 writeFileSync(
   "dist/sw.js",

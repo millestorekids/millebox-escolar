@@ -1,0 +1,36 @@
+"""Execute com o build de Preview em /dist e o servidor local na porta 3000."""
+from playwright.sync_api import sync_playwright
+
+with sync_playwright() as w:
+    browser = w.chromium.launch(executable_path="/usr/bin/chromium")
+    page = browser.new_page(service_workers="block")
+    page.set_default_timeout(8000)
+    page.route("https://**", lambda r: r.abort())
+    page.add_init_script("""window.calls=[];
+        window.fetch=async (url,opts)=>{
+            const path=new URL(url).pathname;
+            calls.push(path);
+            if (path==='/auth/v1/token')return Response.json({user:{id:'mock'},access_token:'mock'});
+            if (path==='/functions/v1/quick-endpoint')return Response.json({items:[{qty:1,name:'Lápis'}]});
+            throw Error("Chamada inesperada");
+        }""")
+    page.goto("http://127.0.0.1:3000/dist/")
+    assert page.evaluate("aiOnly")
+    page.evaluate("go(10)")
+    page.fill("[name=email]", "teste@example.invalid")
+    page.fill("[name=password]", "mock")
+    page.click("#login button")
+    page.wait_for_function("!!session")
+    assert not page.locator('[data-act=sync],[data-act=old]').count()
+    page.evaluate("go(1)")
+    page.click('[data-act=seed]')
+    page.locator('[data-act^="items:"]').first.click()
+    page.locator('summary').first.click()
+    page.set_input_files("#image",dict(name="lista.pdf",mimeType="application/pdf",buffer=b"mock"))
+    page.click('[data-act=extract]')
+    page.wait_for_function("draft.length===28")
+    page.evaluate("sync()")
+    assert page.evaluate("req('/rest/v1/quotation_drafts').then(()=>false,()=>true)")
+    assert page.evaluate("calls")==['/auth/v1/token','/functions/v1/quick-endpoint']
+    print("Preview OK • Auth e IA simulados, nenhuma chamada REST")
+    browser.close()

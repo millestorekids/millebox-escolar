@@ -1,4 +1,5 @@
 const URLBASE = window.milleboxTest?.url || "";
+const aiOnly = URLBASE === "https://jgscnjvsaekxzddyxjdh.supabase.co";
 let session = null,
   timer = null,
   busy = false;
@@ -36,6 +37,14 @@ async function refresh() {
   await refreshing;
 }
 async function req(path, opts = {}) {
+  if (
+    aiOnly &&
+    ![
+      "/auth/v1/token?grant_type=password",
+      "/functions/v1/quick-endpoint",
+    ].includes(path)
+  )
+    throw Error("Banco desativado no Preview");
   if (!URLBASE || !publishable) throw Error("Homologação local");
   if (!path.startsWith("/auth/")) await refresh();
   let r = await fetch(URLBASE + path, {
