@@ -232,6 +232,11 @@ async function sync() {
       conflict = row;
       cloud = "Conflito • abra Configurações";
       return;
+    } else if (!row && !names.some((k) => s[k].length)) {
+      box.pending = false;
+      cloud = "Sem versão V2 • recupere a V1 em Configurações";
+      persist();
+      return;
     } else if (box.pending) {
       const token = box.token,
         revision = box.revision + 1;
