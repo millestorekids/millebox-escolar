@@ -1,0 +1,40 @@
+name: Verificar produção MilleBox 2.2
+on:
+  push:
+    branches: [verificacao/producao-v22]
+permissions: {}
+jobs:
+  conferir:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - name: Conferir páginas públicas sem credenciais
+        run: |
+          npm install --ignore-scripts --no-audit --no-fund playwright-core@1.56.1
+          node --input-type=module <<'JS'
+          import { chromium } from 'playwright-core';
+          import assert from 'node:assert/strict';
+          const browser = await chromium.launch({channel:'chrome'});
+          try {
+            for (const host of ['escolar.millestorekids.com.br','millebox-escolar.vercel.app']) {
+              const page = await browser.newPage({serviceWorkers:'block',viewport:{width:1280,height:900}});
+              page.setDefaultTimeout(12000);
+              const open = async path => {
+                const r = await page.goto('https://'+host+path,{waitUntil:'domcontentloaded'});
+                console.log('::notice::'+host+path+' HTTP '+r.status()+' em '+new URL(page.url()).hostname);
+                assert.ok(r.ok());
+                assert.ok(['escolar.millestorekids.com.br','millebox-escolar.vercel.app'].includes(new URL(page.url()).hostname));
+              };
+              await open('/');
+              await page.locator('#heading').filter({hasText:'Dashboard'}).waitFor();
+              assert.ok(await page.evaluate(()=>window.milleboxTest?.portalEnabled===true && window.milleboxTest.syncEnabled===true && !window.milleboxTest.pilot));
+              await page.setViewportSize({width:390,height:844});
+              await open('/entrar.html');
+              await page.locator('#login input[type=password]').waitFor();
+              await open('/fornecedor');
+              await page.getByText(/Link incompleto/).waitFor();
+              console.log('::notice::'+host+' Dashboard, sincronização ativa, login móvel e portal ativo sem token OK');
+              await page.close();
+            }
+          } finally {await browser.close()}
+          JS
