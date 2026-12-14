@@ -1,4 +1,4 @@
-name: Verificar produção MilleBox 2.3.1
+name: Verificar produção MilleBox 005
 on:
   push:
     branches: [verificacao/producao-v22]
@@ -50,6 +50,11 @@ jobs:
               await open('/orcamento');
               await page.getByText(/Orçamento indisponível/).waitFor();
               console.log('::notice::'+host+' Portal dos Pais móvel ativo sem código, consentimento obrigatório e orçamento sem link bloqueado');
+              assert.ok(await page.evaluate(()=>window.milleboxTest.choicesEnabled && !window.milleboxTest.live005 && !window.milleboxTest.pilot005));
+              await open('/escolhas');
+              await page.getByText(/Orçamento indisponível/).waitFor();
+              assert.ok(await page.evaluate(()=>window.milleboxTest.choicesEnabled));
+              console.log('::notice::'+host+' Escolhas 005 ativas em produção, link sem token bloqueado');
               await page.close();
             }
           } finally {await browser.close()}
