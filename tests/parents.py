@@ -44,11 +44,17 @@ with subprocess.Popen(['node', 'tests/portal.mjs', '--bridge'], stdin=subprocess
     assert public.evaluate('document.documentElement.scrollWidth<=innerWidth')
     for name,value in [('name','Teste'),('whatsapp','11999999999'),('city','Atibaia'),('grade','2º ano'),('school','Escola de teste')]:
         public.fill('[name='+name+']',value)
+    public.set_input_files('#photo',dict(name='foto.png',mimeType='image/png',buffer=public.screenshot()))
+    public.wait_for_function("document.querySelector('#thumbnail').naturalWidth>0")
+    assert not calls
+    public.click('#clearFile')
+    assert public.is_hidden('#attachment')
     public.set_input_files('#upload',dict(name='lista.pdf',mimeType='application/pdf',buffer=b'%PDF-1.4\nsynthetic data for testing'))
-    public.click('button')
+    assert 'lista.pdf' in public.inner_text('#fileSummary')
+    public.click('button[type=submit]')
     assert not calls
     public.check('[name=consent]')
-    public.click('button')
+    public.click('button[type=submit]')
     public.wait_for_function("document.querySelector('#feedback').textContent.includes('recebida')")
     assert calls==['mb_submit_list']
     admin=new_page(390)

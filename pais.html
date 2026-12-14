@@ -36,6 +36,17 @@
         font-weight: bold;
         color: #104e58;
       }
+      #attachment {
+        background: #eef7f5;
+        border-radius: 12px;
+        padding: 12px;
+        overflow-wrap: anywhere;
+      }
+      #thumbnail {
+        width: 100%;
+        max-height: 320px;
+        object-fit: contain;
+      }
       label {
         margin: 14px 0;
       }
@@ -130,6 +141,17 @@
               accept="image/jpeg,image/png"
               capture="environment"
           /></label>
+          <div id="attachment" hidden>
+            <strong id="fileSummary" role="status"></strong>
+            <img id="thumbnail" alt="Prévia da lista selecionada" hidden />
+            <p>
+              Confira se a lista está legível e se não há dados pessoais da
+              criança.
+            </p>
+            <button class="soft" id="clearFile" type="button">
+              Remover arquivo
+            </button>
+          </div>
           <label
             >Preferência<select name="mode">
               <option>Entrega</option>

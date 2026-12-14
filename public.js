@@ -52,23 +52,63 @@
     }
     return;
   }
-  const submit = form.querySelector("button");
+  const submit = form.querySelector('[type="submit"]');
+  const validFile = (file) =>
+    file &&
+    ["application/pdf", "image/jpeg", "image/png"].includes(file.type) &&
+    file.size >= 16 &&
+    file.size <= 4194304;
+  let imageUrl;
+  function clearAttachment() {
+    if (imageUrl) URL.revokeObjectURL(imageUrl);
+    imageUrl = null;
+    $("thumbnail").removeAttribute("src");
+    $("thumbnail").hidden = true;
+    $("attachment").hidden = true;
+    $("fileSummary").textContent = "";
+    $("error").textContent = "";
+  }
+  for (const [field, other] of [
+    ["upload", "photo"],
+    ["photo", "upload"],
+  ]) {
+    $(field).onchange = () => {
+      const file = $(field).files[0];
+      if (!file && $(other).files.length) return;
+      clearAttachment();
+      $(other).value = "";
+      if (!file) return;
+      if (!validFile(file)) {
+        $(field).value = "";
+        $("error").textContent = "Selecione um PDF, JPG ou PNG de até 4 MB.";
+        return;
+      }
+      $("attachment").hidden = false;
+      $("fileSummary").textContent =
+        file.name +
+        " • " +
+        Math.ceil(file.size / 1024).toLocaleString("pt-BR") +
+        " KB";
+      if (file.type !== "application/pdf") {
+        imageUrl = URL.createObjectURL(file);
+        $("thumbnail").src = imageUrl;
+        $("thumbnail").hidden = false;
+      }
+    };
+  }
+  $("clearFile").onclick = () => {
+    $("upload").value = $("photo").value = "";
+    clearAttachment();
+    $("upload").focus();
+  };
   if (!active) {
     status.textContent =
       "Prévia para avaliação. O recebimento ainda não está ativo. Não informe dados reais.";
-    submit.disabled = true;
-    return;
   }
-  submit.disabled = false;
-  $("upload").onchange = () => {
-    $("photo").value = "";
-  };
-  $("photo").onchange = () => {
-    $("upload").value = "";
-  };
+  submit.disabled = !active;
   form.onsubmit = async (e) => {
     e.preventDefault();
-    if (submit.disabled) return;
+    if (!active || submit.disabled) return;
     const person = Object.fromEntries(new FormData(form));
     for (const k of Object.keys(person)) person[k] = person[k].trim();
     person.consent = form.elements.consent.checked;
@@ -79,15 +119,15 @@
       return;
     }
     const file = $("upload").files[0] || $("photo").files[0];
-    if (
-      !file ||
-      !["application/pdf", "image/jpeg", "image/png"].includes(file.type) ||
-      file.size > 4194304
-    ) {
+    if (!validFile(file)) {
       error.textContent = "Selecione um PDF, JPG ou PNG de até 4 MB.";
       return;
     }
-    submit.disabled = true;
+    submit.disabled =
+      $("clearFile").disabled =
+      $("photo").disabled =
+      $("upload").disabled =
+        true;
     error.textContent = "Enviando sua lista…";
     try {
       const encoded = await new Promise((resolve, reject) => {
@@ -102,6 +142,7 @@
         encoded,
       });
       if (!result.received) throw Error();
+      clearAttachment();
       form.reset();
       form.hidden = true;
       status.textContent =
@@ -112,7 +153,11 @@
         e.message === "limit"
           ? "Limite de envios atingido. Tente mais tarde."
           : "Envio não confirmado. Confira os dados, o arquivo e a conexão.";
-      submit.disabled = false;
+      submit.disabled =
+        $("clearFile").disabled =
+        $("photo").disabled =
+        $("upload").disabled =
+          false;
     }
   };
 })();
