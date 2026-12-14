@@ -1,4 +1,4 @@
-name: Verificar produção MilleBox 2.2.1
+name: Verificar produção MilleBox 2.3
 on:
   push:
     branches: [verificacao/producao-v22]
@@ -44,14 +44,22 @@ jobs:
               await page.getByRole('button',{name:'Excluir cotação',exact:true}).click();
               await page.locator('dialog input[required][type=checkbox]').waitFor();
               await page.locator('dialog [data-act=close]').click();
-              assert.equal(await page.locator('aside [data-act="go:12"]').count(),0);
-              console.log('::notice::'+host+' V2.2.1: ambos os diálogos de exclusão abertos e cancelados, V2.3 ausente');
+              assert.equal(await page.locator('aside [data-act="go:12"]').count(),1);
+              console.log('::notice::'+host+' V2.3: ambos os diálogos de exclusão abertos e cancelados, menu dos pais presente');
               await page.setViewportSize({width:390,height:844});
               await open('/entrar.html');
               await page.locator('#login input[type=password]').waitFor();
               await open('/fornecedor');
               await page.getByText(/Link incompleto/).waitFor();
               console.log('::notice::'+host+' Dashboard, sincronização ativa, login móvel e portal ativo sem token OK');
+              await open('/pais');
+              await page.locator('#parentForm button[type=submit]:enabled').waitFor();
+              assert.equal(await page.locator('input[name=codigo]').count(),0);
+              assert.equal(await page.locator('#upload, input[name=consent][required]').count(),2);
+              assert.ok(await page.evaluate(()=>window.milleboxTest?.parentsEnabled===true));
+              await open('/orcamento');
+              await page.getByText(/Orçamento indisponível/).waitFor();
+              console.log('::notice::'+host+' Portal dos Pais móvel ativo sem código, consentimento obrigatório e orçamento sem link bloqueado');
               await page.close();
             }
           } finally {await browser.close()}
