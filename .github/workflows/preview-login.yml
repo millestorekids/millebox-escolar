@@ -19,6 +19,12 @@ jobs:
             const page = await browser.newPage({viewport:{width:390,height:844}});
             for(let attempt=0; attempt<12; attempt++){
               const response=await page.goto(url,{waitUntil:'domcontentloaded'});
+              const dest=new URL(page.url());
+              if (dest.hostname==='vercel.com' || response.status()===401 || response.status()===403) {
+                console.log('::warning::Acesso ao Preview exige autorização da Vercel. HTTP '+response.status()+' em '+dest.hostname);
+                throw Error("Preview protegido pela Vercel");
+              }
+              if(attempt===0 || attempt===11) console.log('::notice::HTTP '+response.status()+' / '+dest.hostname+' / login='+await page.locator('#login').isVisible());
               if(response.ok() && page.url()===url && await page.locator('#login').isVisible()) break;
               console.log('HTTP',response.status(),new URL(page.url()).hostname);
               await page.waitForTimeout(8000);
@@ -29,5 +35,6 @@ jobs:
               if(!await field.isVisible() || !await field.isEnabled() || !await field.evaluate(e=>e.getBoundingClientRect().bottom<=innerHeight)) throw Error(selector);
             }
             if(await page.locator('#login button').innerText()!=='Entrar') throw Error('Entrar');
+            console.log("::notice::Login visível no Preview em Chrome a 390 px");
           } finally {await browser.close()}
           JS
