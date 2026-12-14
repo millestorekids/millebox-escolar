@@ -1,16 +1,19 @@
 const $ = (id) => document.getElementById(id),
   uid = () => crypto.randomUUID(),
   previewKey = "millebox:2.0:test:" + URLBASE,
-  key =
-    URLBASE &&
-    (!aiOnly ||
-      localStorage.getItem(previewKey) !== null ||
-      localStorage.getItem("millebox:2.0") === null) &&
-    location.hostname.endsWith(".vercel.app") &&
-    location.hostname !== "millebox-escolar.vercel.app"
+  key = window.milleboxTest?.live005
+    ? "mb:loja005"
+    : URLBASE &&
+        (!aiOnly ||
+          localStorage.getItem(previewKey) !== null ||
+          localStorage.getItem("millebox:2.0") === null) &&
+        location.hostname.endsWith(".vercel.app") &&
+        location.hostname !== "millebox-escolar.vercel.app"
       ? previewKey
       : "millebox:2.0",
-  legacy = "millebox-v2";
+  legacy = window.milleboxTest?.live005
+    ? "mb:loja005:sem-importacao"
+    : "millebox-v2";
 const fresh = () => ({
   version: 2,
   lists: [],
@@ -237,7 +240,15 @@ function restore(data, remote) {
 }
 const endpoint = "/rest/v1/millebox_versions";
 async function sync() {
-  if (aiOnly || !session || busy || failed || !navigator.onLine || conflict)
+  if (
+    !storeReady ||
+    aiOnly ||
+    !session ||
+    busy ||
+    failed ||
+    !navigator.onLine ||
+    conflict
+  )
     return;
   const user_id = session.user.id;
   if (box.owner && box.owner !== user_id)
@@ -314,7 +325,7 @@ function showConflict() {
   $("conflict").innerHTML = conflict
     ? panel(
         "Versões diferentes",
-        `<p>A sincronização e as exclusões estão pausadas. Baixe as duas cópias antes de escolher. Depois, repita a exclusão.</p><p>Neste aparelho • revisão ${box.revision} · ${s.suppliers.length} fornecedores · ${s.lists.length} listas<br>Nuvem • revisão ${conflict.revision} · ${esc(conflict.payload.suppliers?.length ?? "—")} fornecedores · ${esc(conflict.payload.lists?.length ?? "—")} listas</p> ${button("Baixar local", "backup")} ${button("Baixar nuvem", "remote")} ${button("Abrir nuvem", "pull")} ${button("Manter local", "keep")}`,
+        `<p>A sincronização e as exclusões estão pausadas. Baixe as duas cópias antes de escolher. Depois, repita a exclusão.</p><p>Neste aparelho • revisão ${box.revision} · ${s.suppliers.length} fornecedores · ${s.lists.length} listas<br>Nuvem • revisão ${conflict.revision} · ${esc(conflict.payload.suppliers?.length ?? "—")} fornecedores · ${esc(conflict.payload.lists?.length ?? "—")} listas</p> ${button("Baixar local", "backup")} ${button("Baixar nuvem", "remote")} ${button("Abrir nuvem", "pull")} ${window.milleboxTest?.live005 ? "" : button("Manter local", "keep")}`,
       )
     : "";
 }
@@ -335,11 +346,21 @@ function settings() {
                 esc(session.user.email) +
                 "</p>" +
                 button("Sair", "logout", "soft")
-              : `${esc(session.user.email)} <div>${button("Sincronizar agora", "sync")} ${button("Sair", "logout", "soft")} ${button("Recuperar versão 1 da nuvem", "old", "soft")}</div>`
+              : `${esc(session.user.email)} <div>${button("Sincronizar agora", "sync")} ${button("Sair", "logout", "soft")} ${window.milleboxTest?.live005 ? "" : button("Recuperar versão 1 da nuvem", "old", "soft")}</div>`
             : ""),
       ) + backupSettings();
 }
 function backupSettings() {
+  if (window.milleboxTest?.live005)
+    return (
+      '<div id="conflict"></div>' +
+      panel(
+        "Dados reais",
+        button("Baixar backup JSON", "backup") +
+          button("Exportar CSV da lista", "csv", "soft") +
+          "<p>Restauração desativada neste Preview.</p>",
+      )
+    );
   return (
     '<div id="conflict"></div>' +
     panel(
@@ -381,11 +402,13 @@ async function login(e) {
     if (box.owner && box.owner !== result.user.id)
       return notify("Este aparelho contém dados de outra conta.");
     if (
+      !window.milleboxTest?.live005 &&
       !aiOnly &&
       !box.owner &&
       !confirm("Vincular os dados deste navegador a esta conta?")
     )
       return;
+    if (window.milleboxTest?.live005 && !(await openStore(result))) return;
     box.owner = result.user.id;
     session = result;
     remembered = form.elements.remember.checked;
@@ -406,5 +429,87 @@ async function login(e) {
     notify("Falha de acesso. Confira os dados e a conexão.");
   } finally {
     form.querySelector("button").disabled = false;
+  }
+}
+
+// Este Preview nunca cria uma primeira revisão nem importa os dados de outra origem.
+let storeReady = !window.milleboxTest?.live005;
+if (!storeReady) $("realWarning").hidden = false;
+async function openStore(auth) {
+  storeReady = false;
+  try {
+    const get = async (path, opts = {}) => {
+      const r = await fetch(URLBASE + path, {
+        ...opts,
+        cache: "no-store",
+        redirect: "error",
+        signal: AbortSignal.timeout(25000),
+        headers: { ...headers(), Authorization: "Bearer " + auth.access_token },
+      });
+      if (!r.ok) throw Error();
+      return r.json();
+    };
+    // Esta consulta é exclusiva dos operadores da 005 e não cria links.
+    const check = await get("/rest/v1/rpc/mb_choices_admin", {
+      method: "POST",
+      body: JSON.stringify({ op: "proposals", payload: { list: "" } }),
+    });
+    if (!Array.isArray(check)) throw Error();
+    const [row] = await get(
+      endpoint +
+        "?user_id=eq." +
+        encodeURIComponent(auth.user.id) +
+        "&order=revision.desc&limit=1",
+    );
+    if (
+      !row ||
+      row.user_id !== auth.user.id ||
+      !row.token ||
+      !(row.revision > 0) ||
+      failed ||
+      localStorage.getItem(key) !== raw
+    )
+      throw Error();
+    const data = validate(row.payload);
+    const pending = box.owner && box.pending && box.token !== row.token;
+    if (
+      !confirm(
+        "Dados reais • revisão " +
+          row.revision +
+          " • " +
+          data.lists.length +
+          " lista(s) e " +
+          data.suppliers.length +
+          " fornecedor(es). " +
+          (pending ? "Há alterações locais pendentes. " : "") +
+          "Feche a edição nos outros aparelhos. Continuar com sincronização real?",
+      )
+    )
+      return false;
+    if (localStorage.getItem(key) !== raw) throw Error();
+    if (pending) {
+      if (box.revision !== row.revision) {
+        conflict = row;
+        cloud = "Conflito • abra Configurações";
+      }
+    } else {
+      s = data;
+      box = {
+        owner: auth.user.id,
+        revision: row.revision,
+        token: row.token,
+        data,
+        pending: false,
+      };
+      if (!persist()) throw Error();
+      conflict = null;
+    }
+    storeReady = true;
+    return true;
+  } catch {
+    notify(
+      "Acesso pausado. Confira a migração 005, o operador e a revisão da nuvem.",
+    );
+    return false;
   }
 }

@@ -6,6 +6,7 @@ function lockAccount() {
   clearTimeout(timer);
   sessionStore().removeItem(authKey);
   session = null;
+  storeReady = !window.milleboxTest?.live005;
   loginScreen("Sessão encerrada. Entre novamente.");
 }
 function scheduleRefresh() {
@@ -72,6 +73,8 @@ async function boot() {
     const user = await req("/auth/v1/user");
     if (user.id !== box.owner) throw Error();
     session.user = user;
+    if (window.milleboxTest?.live005 && !(await openStore(session)))
+      throw Error();
     rememberSession();
   } catch {
     clearTimeout(expiryTimer);

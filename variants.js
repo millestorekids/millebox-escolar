@@ -207,6 +207,7 @@ async function sendPhotos() {
     uploading ||
     !session ||
     !navigator.onLine ||
+    !storeReady ||
     !choicesOn() ||
     conflict ||
     failed
