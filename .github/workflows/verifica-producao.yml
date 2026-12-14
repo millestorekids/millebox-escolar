@@ -1,4 +1,4 @@
-name: Verificar produção MilleBox 2.5
+name: Verificar produção MilleBox 2.6
 on:
   push:
     branches: [verificacao/producao-v22]
@@ -33,7 +33,8 @@ jobs:
               await page.locator('#login button').waitFor();
               assert.ok(await page.evaluate(()=>typeof bankGroups==='function' && typeof priceBank==='function' && pages[13]==='Banco de preços'));
               assert.ok(await page.evaluate(()=>typeof smartBudget==='function' && smartPrice(5801,2500,7935,200).floor===7735));
-              console.log('::notice::'+host+' V2.5 OK');
+              assert.ok(await page.evaluate(()=>typeof purchaseDialog==='function' && purchaseGroups([]).length===0));
+              console.log('::notice::'+host+' V2.6 OK');
               assert.ok(await page.locator('main').isHidden());
               assert.equal(await page.locator('aside button').count(),0);
               assert.equal(await page.locator('#login input[type=checkbox]').count(),2);
