@@ -274,8 +274,9 @@ document.addEventListener("keydown", (e) => {
   }
 });
 if (!raw) persist();
+if (document.body.dataset.login) page = 10;
 render();
 if ("serviceWorker" in navigator)
   navigator.serviceWorker
-    .register("./sw.js")
+    .register("./sw.js", { updateViaCache: "none" })
     .catch(() => notify("Cache offline indisponível."));

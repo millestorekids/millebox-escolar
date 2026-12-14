@@ -9,11 +9,11 @@
 
 ## Teste autorizado no Supabase existente
 
-No Preview da branch feature/millebox-v2 sem variáveis MB_TEST, o build reutiliza a configuração pública da v1 para autenticação e IA. O aplicativo bloqueia REST e não lê nem grava rascunhos remotos nesse modo. A separação é no cliente, não substitui RLS. A sessão fica em memória. Os dados do Preview local anterior ficam separados pela chave do armazenamento. Não edite dados reais no Preview.
+O build do Preview usa a configuração pública de navegador da v1, sem depender de variáveis MB_TEST, da referência Git ou de acesso ao histórico durante o build para autenticação e IA. O aplicativo bloqueia REST e não lê nem grava rascunhos remotos nesse modo. A separação é no cliente, não substitui RLS. A sessão fica em memória. Os dados do Preview local anterior ficam separados pela chave do armazenamento. Não edite dados reais no Preview.
 
-1. Feche as abas antigas do Preview. Abra o novo deployment em janela privada para o ensaio. Em Mais → Configurações confira “Preview • Login e IA reais”. Se o título não aparecer, não informe a senha.
+1. Feche as abas antigas do Preview. Abra o novo deployment em janela privada para o ensaio. Abra /entrar.html ou Mais → Configurações e confira “Preview • Login e IA reais”. Se o título não aparecer, não informe a senha.
 2. Entre com sua conta existente. Não compartilhe senha nem token. Crie uma lista vazia em Listas escolares → Nova lista. Não carregue a lista Bosque antes da importação.
 3. Abra Itens e IA → Importar com Gemini. Selecione o PDF sem dados pessoais. Clique em Interpretar lista uma vez. Compare todas as 27 linhas com o original antes de confirmar. Verifique quantidades, nomes, marcas e repetições. Repita com foto em outra lista vazia. O processamento usa a cota real do Gemini.
 4. Confira o bloqueio de uma segunda tentativa com o mesmo arquivo. Registre apenas resultado, total e mensagens de erro sem dados pessoais. Saia da conta. Os valores locais da homologação não migram para produção.
 
-Login e IA podem ser testados antes da migração. A sincronização continua bloqueada neste Preview. Uma etapa futura requer comprovação do backup e da recuperação, execução controlada da migração e validação com contas de teste distintas no mesmo projeto. Não vincule dados fictícios à conta de operação. Não altere quick-endpoint. O build local sem ambiente Vercel mantém o modo local.
+Login e IA podem ser testados antes da migração. A sincronização continua bloqueada neste Preview. Uma etapa futura requer comprovação do backup e da recuperação, execução controlada da migração e validação com contas de teste distintas no mesmo projeto. Não vincule dados fictícios à conta de operação. Não altere quick-endpoint. Servir a raiz sem build mantém o modo local. Para validar o artefato, execute node preview.mjs, sirva a raiz na porta 3000 e rode python tests/preview.py. O teste simula login, IA e saída e rejeita chamadas ao banco.

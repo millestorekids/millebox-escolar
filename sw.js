@@ -1,4 +1,5 @@
 const cacheName = "millebox-shell-dev";
+const buildQuery = "";
 const files = [
   "./",
   "./index.html",
@@ -14,8 +15,15 @@ const files = [
   "./sales.js",
   "./start.js",
 ];
+if (buildQuery)
+  files.push("./entrar.html", ...files.slice(2).map((f) => f + buildQuery));
 self.oninstall = (e) =>
-  e.waitUntil(caches.open(cacheName).then((c) => c.addAll(files)));
+  e.waitUntil(
+    caches
+      .open(cacheName)
+      .then((c) => c.addAll(files))
+      .then(() => self.skipWaiting()),
+  );
 self.onactivate = (e) => e.waitUntil(self.clients.claim());
 self.onfetch = (e) => {
   if (

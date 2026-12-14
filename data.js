@@ -289,9 +289,12 @@ function settings() {
           : "") +
           (session
             ? aiOnly
-              ? esc(session.user.email) + button("Sair", "logout", "soft")
+              ? '<p role="status"><strong>Sessão autenticada</strong> · ' +
+                esc(session.user.email) +
+                "</p>" +
+                button("Sair", "logout", "soft")
               : `${esc(session.user.email)} <div>${button("Sincronizar agora", "sync")} ${button("Sair", "logout", "soft")} ${button("Recuperar versão 1 da nuvem", "old", "soft")}</div>`
-            : `<form id="login">${field("email", "E-mail", "", "email")}${field("password", "Senha", "", "password")}<button>Entrar</button></form>Entre novamente após fechar a página. Use um perfil de navegador por conta.`),
+            : `<form id="login">${field("email", "E-mail", "", "email", "required autocomplete=username")}${field("password", "Senha", "", "password", "required autocomplete=current-password")}<button>Entrar</button></form>Entre novamente após fechar a página. Use um perfil de navegador por conta.`),
       ) + backupSettings();
 }
 function backupSettings() {
@@ -328,6 +331,8 @@ async function login(e) {
       method: "POST",
       body: JSON.stringify(Object.fromEntries(new FormData(form))),
     });
+    if (!result?.user?.id || !result.access_token)
+      throw Error("Sessão inválida");
     if (box.owner && box.owner !== result.user.id)
       return notify("Este aparelho contém dados de outra conta.");
     if (
