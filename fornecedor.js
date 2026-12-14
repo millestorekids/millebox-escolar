@@ -9,7 +9,7 @@
       "Link incompleto. Abra o link original enviado pela loja.";
     return;
   }
-  if (!config?.portalEnabled) {
+  if (!config?.portalEnabled || !await pilotAllows("supplier",secret)) {
     notice.textContent =
       "Portal indisponível neste ambiente. Fale com a equipe que enviou o link.";
     return;

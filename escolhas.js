@@ -228,6 +228,7 @@
   }
   try {
     if (!cfg?.choicesEnabled || !/^[a-f0-9]{64}$/.test(secret)) throw Error();
+    if(!await pilotAllows("family",secret))throw Error();
     doc = await rpc("open");
     if (doc.accepted) return done(doc);
     show();

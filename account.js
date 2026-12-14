@@ -70,7 +70,7 @@ async function boot() {
       throw Error();
     await refresh();
     const user = await req("/auth/v1/user");
-    if (user.id !== box.owner) throw Error();
+    if (user.id !== box.owner || !await pilotAllows("login",null,session.access_token)) throw Error();
     session.user = user;
     rememberSession();
   } catch {

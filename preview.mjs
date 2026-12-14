@@ -38,6 +38,18 @@ if (!production && process.env.MB_TEST_URL) {
     choicesEnabled: true,
   });
 }
+if (production)
+  throw Error("Branch exclusiva do piloto 005, publicação proibida");
+if (process.env.VERCEL_ENV === "preview") {
+  if (process.env.MB_TEST_URL) throw Error("Não misture os pilotos");
+  Object.assign(client, {
+    syncEnabled: true,
+    choicesEnabled: true,
+    portalEnabled: true,
+    parentsEnabled: false,
+    pilot005: true,
+  });
+}
 const config = "window.milleboxTest=" + JSON.stringify(client);
 const assets = [
   "style.css",
@@ -45,6 +57,7 @@ const assets = [
   "manifest.webmanifest",
   "icone.svg",
   "api.js",
+  "pilot005.js",
   "app.js",
   "data.js",
   "quote.js",

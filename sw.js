@@ -8,7 +8,7 @@ const files = [
   "./manifest.webmanifest",
   "./icone.svg",
   "./config.js",
-  "./api.js",
+  "./api.js","./pilot005.js",
   "./app.js",
   "./data.js",
   "./quote.js",

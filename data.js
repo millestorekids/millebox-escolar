@@ -1,16 +1,19 @@
 const $ = (id) => document.getElementById(id),
   uid = () => crypto.randomUUID(),
-  previewKey = "millebox:2.0:test:" + URLBASE,
-  key =
-    URLBASE &&
-    (!aiOnly ||
-      localStorage.getItem(previewKey) !== null ||
-      localStorage.getItem("millebox:2.0") === null) &&
-    location.hostname.endsWith(".vercel.app") &&
-    location.hostname !== "millebox-escolar.vercel.app"
+  previewKey = "millebox:pilot005:" + URLBASE,
+  key = window.milleboxTest?.pilot005
+    ? previewKey
+    : URLBASE &&
+        (!aiOnly ||
+          localStorage.getItem(previewKey) !== null ||
+          localStorage.getItem("millebox:2.0") === null) &&
+        location.hostname.endsWith(".vercel.app") &&
+        location.hostname !== "millebox-escolar.vercel.app"
       ? previewKey
       : "millebox:2.0",
-  legacy = "millebox-v2";
+  legacy = window.milleboxTest?.pilot005
+    ? previewKey + ":legacy"
+    : "millebox-v2";
 const fresh = () => ({
   version: 2,
   lists: [],
@@ -378,6 +381,10 @@ async function login(e) {
     });
     if (!result?.user?.id || !result.access_token)
       throw Error("Sessão inválida");
+    if (!(await pilotAllows("login", null, result.access_token)))
+      return notify(
+        "Piloto 005 indisponível. Use apenas a conta de teste habilitada.",
+      );
     if (box.owner && box.owner !== result.user.id)
       return notify("Este aparelho contém dados de outra conta.");
     if (
