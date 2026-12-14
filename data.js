@@ -118,7 +118,8 @@ function validate(x) {
         d.lines.every(Boolean) &&
         Number.isFinite(d.cost) &&
         Number.isFinite(d.sale) &&
-        validLedger(d),
+        validLedger(d) &&
+        validDispatch(d),
     )
   )
     throw Error("Arquivo inválido");

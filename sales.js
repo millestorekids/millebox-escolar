@@ -346,13 +346,14 @@ function deals() {
           button("Escolhas das famílias", "returns", "soft")
         : button("Criar lista", "go:1")
       : button("Compras consolidadas", "purchases") +
-        button("Abrir orçamentos", "go:6", "soft")) +
+        button("Abrir orçamentos", "go:6", "soft") +
+        deliveryAgenda()) +
     a
       .map((d) =>
         panel(
           esc(d.student) + " · " + money(d.sale),
           `${esc(find(s.clients, d.client)?.name)} · ${esc(d.name)} · ${date(d.time)}
- <p>${esc(d.state)}</p>${smartDetails(d)}${page === 7 ? receiptButton(d) : ""}<details><summary>Materiais</summary>${d.lines.map((i) => `<div>${esc(i.store)} · ${esc(i.qty)} × ${esc(i.name)}</div>`).join("")}</details>${button("Atualizar status", "stage:" + d.id)}`,
+ <p>${esc(d.state)}</p>${smartDetails(d)}${page === 7 ? receiptButton(d) + deliveryCard(d) : ""}<details><summary>Materiais</summary>${d.lines.map((i) => `<div>${esc(i.store)} · ${esc(i.qty)} × ${esc(i.name)}</div>`).join("")}</details>${button("Atualizar status", "stage:" + d.id)}`,
         ),
       )
       .join("") +
