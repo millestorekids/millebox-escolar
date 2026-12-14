@@ -17,6 +17,7 @@ for (const file of [
   "001_millebox_versions",
   "002_supplier_portal",
   "003_supplier_terms",
+  "004_parent_portal",
 ]) {
   await db.exec(fs.readFileSync("migrations/" + file + ".sql", "utf8"));
 }
@@ -127,17 +128,137 @@ for (const way of ["expiry", "revoke"]) {
   await assert.rejects(quote({ secret }));
   await assert.rejects(quote({ secret, offers }));
 }
-for(let i=0;i<30;i++)await quote({secret}).catch(()=>{})
-await assert.rejects(quote({secret}),/limit/)
+for (let i = 0; i < 30; i++) await quote({ secret }).catch(() => {});
+await assert.rejects(quote({ secret }), /limit/);
 console.log("SQL OK");
+
+await db.exec(
+  `reset role;insert into millebox_portal.inbox(owner_id) values ('${a}')`,
+);
+const send = ({ person, file_type, encoded }) =>
+  one("select public.mb_submit_list($1,$2,$3) as answer", [
+    JSON.stringify(person),
+    file_type,
+    encoded,
+  ]);
+const manage = ({
+  action,
+  lead = null,
+  expected = null,
+  next_status = null,
+  fingerprint = null,
+  proposal = null,
+}) =>
+  one("select public.mb_manage_lists($1,$2,$3,$4,$5,$6) as answer", [
+    action,
+    lead,
+    expected,
+    next_status,
+    fingerprint,
+    proposal ? JSON.stringify(proposal) : null,
+  ]);
+const lookup = ({ secret }) =>
+  one("select public.mb_view_estimate($1) as answer", [secret]);
+if (!process.argv.includes("--bridge")) {
+  const person = {
+    name: "Teste",
+    whatsapp: "11999999999",
+    email: "",
+    school: "Escola",
+    grade: "1º",
+    city: "Teste",
+    notes: "",
+    mode: "Entrega",
+    consent: true,
+  };
+  const data = {
+    person,
+    file_type: "application/pdf",
+    encoded: Buffer.from("%PDF-1.4\nsynthetic file for test").toString(
+      "base64",
+    ),
+  };
+  await setUser();
+  await assert.rejects(manage({ action: "list" }), { code: "42501" });
+  await assert.rejects(db.exec("select * from millebox_portal.leads"), {
+    code: "42501",
+  });
+  assert.equal(
+    (await send({ ...data, person: { ...person, consent: false } })).error,
+    "invalid",
+  );
+  assert.equal(
+    (await send({ ...data, file_type: "image/jpeg" })).error,
+    "file",
+  );
+  for (let i = 0; i < 2; i++) assert.equal((await send(data)).received, true);
+  assert.equal(
+    (await send({ ...data, person: { ...person, name: "Outra" } })).received,
+    true,
+  );
+  assert.equal((await send(data)).error, "limit");
+  await setUser(a);
+  const reports = await manage({ action: "list" });
+  assert.equal(reports.length, 2);
+  assert(reports.some((r) => r.duplicate));
+  assert(!reports[0].content);
+  const lead = reports[0].id;
+  await setUser(b);
+  assert.deepEqual(await manage({ action: "list" }), []);
+  assert.equal(
+    (await manage({ action: "file", lead, expected: 1 })).error,
+    "stale",
+  );
+  await setUser(a);
+  for (let n = 1; n <= 3; n++)
+    assert.equal(
+      (await manage({ action: "interpret", lead, expected: n })).data,
+      data.encoded,
+    );
+  assert.equal(
+    (await manage({ action: "interpret", lead, expected: 4 })).error,
+    "limit",
+  );
+  await manage({ action: "status", lead, expected: 4, next_status: 3 });
+  const proposal = {
+    lines: [{ name: "Caderno", qty: 2 }],
+    total: 5000,
+    privateNote: "interno",
+  };
+  await manage({
+    action: "quote",
+    lead,
+    expected: 5,
+    fingerprint: issue.fingerprint,
+    proposal,
+  });
+  await setUser();
+  const result = await lookup({ secret });
+  assert.equal(result.total, 5000);
+  assert(!result.privateNote && !result.contact);
+  await setUser(a);
+  await manage({ action: "status", lead, expected: 6, next_status: 8 });
+  await setUser();
+  assert.equal((await lookup({ secret })).error, "invalid");
+  console.log("Parents SQL OK");
+}
+
 if (process.argv.includes("--bridge")) {
   for await (const line of readline.createInterface({ input: process.stdin })) {
     try {
       const { op, body } = JSON.parse(line);
-      const isAdmin = op === "mb_admin_requests";
+      const isAdmin = ["mb_admin_requests", "mb_manage_lists"].includes(op);
       await setUser(isAdmin ? a : null);
       console.log(
-        JSON.stringify({ data: await (isAdmin ? admin : quote)(body) }),
+        JSON.stringify({
+          data: await {
+            mb_admin_requests: admin,
+            mb_supplier_quote: quote,
+            mb_manage_lists: manage,
+            mb_submit_list: send,
+            mb_view_estimate: lookup,
+          }[op](body),
+        }),
       );
     } catch (e) {
       console.log(JSON.stringify({ error: e.code || "unknown" }));

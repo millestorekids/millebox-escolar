@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <title>Envie sua lista • MilleBox Escolar</title>
+    <link rel="stylesheet" href="./style.css" />
+    <style>
+      body {
+        padding: 0;
+      }
+      main {
+        max-width: 760px;
+        padding: 20px 16px 60px;
+      }
+      .hero p {
+        color: white;
+        max-width: 58%;
+        font-size: 16px;
+      }
+      .hero img {
+        right: 0;
+        top: 12%;
+        max-width: 39%;
+      }
+      fieldset {
+        border: 0;
+        padding: 0;
+      }
+      legend {
+        font-size: 19px;
+        font-weight: bold;
+      }
+      #feedback {
+        font-weight: bold;
+        color: #104e58;
+      }
+      label {
+        margin: 14px 0;
+      }
+      @media (max-width: 500px) {
+        .hero p {
+          max-width: 100%;
+        }
+        .hero img {
+          width: 26%;
+          top: 9%;
+        }
+        .hero h1 {
+          max-width: 75%;
+        }
+        .grid {
+          grid-template-columns: 1fr;
+          gap: 0;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div class="hero">
+        <div>
+          <small>MILLEBOX ESCOLAR</small>
+          <h1>Material escolar<br />sem complicação.</h1>
+          <p>
+            Envie sua lista escolar e deixe a MilleStore Kids pesquisar os
+            melhores preços para você.
+          </p>
+        </div>
+        <img src="./kit.svg" alt="" />
+      </div>
+      <p id="feedback" role="status"></p>
+      <form id="parentForm" method="post">
+        <section>
+          <h2>Como podemos falar com você?</h2>
+          <label
+            >Nome do responsável<input
+              name="name"
+              autocomplete="name"
+              maxlength="200"
+              required
+          /></label>
+          <div class="grid">
+            <label
+              >WhatsApp com DDD<input
+                type="tel"
+                autocomplete="tel"
+                name="whatsapp"
+                maxlength="24"
+                placeholder="(11) 99999-9999"
+                required
+            /></label>
+            <label
+              >E-mail (opcional)<input
+                type="email"
+                name="email"
+                maxlength="200"
+                autocomplete="email"
+            /></label>
+          </div>
+        </section>
+        <section>
+          <h2>Sobre a lista</h2>
+          <label>Escola<input name="school" maxlength="200" required /></label>
+          <div class="grid">
+            <label>Cidade<input name="city" maxlength="200" required /></label>
+            <label
+              >Ano ou série<input
+                name="grade"
+                placeholder="2º ano"
+                required
+                maxlength="200"
+            /></label>
+          </div>
+          <p>
+            Envie apenas a lista de materiais, sem nome, foto ou documentos da
+            criança.
+          </p>
+          <label
+            >PDF, JPG ou PNG de até 4 MB<input
+              type="file"
+              id="upload"
+              accept="application/pdf,image/jpeg,image/png"
+          /></label>
+          <label
+            >Fotografar lista<input
+              id="photo"
+              type="file"
+              accept="image/jpeg,image/png"
+              capture="environment"
+          /></label>
+          <label
+            >Preferência<select name="mode">
+              <option>Entrega</option>
+              <option>Retirada</option>
+            </select></label
+          >
+          <label
+            >Observações (opcional)<textarea
+              name="notes"
+              maxlength="1500"
+            ></textarea>
+          </label>
+        </section>
+        <section>
+          <h2>Aviso de privacidade</h2>
+          <p>
+            A MilleStore Kids usará seu contato e o arquivo para preparar o
+            orçamento e atender sua solicitação. O arquivo será armazenado em
+            área privada do Supabase e poderá ser interpretado pelo Google
+            Gemini antes da revisão pela equipe. Para solicitar correção ou
+            exclusão, fale com a equipe pelo canal de atendimento da loja.
+          </p>
+          <label
+            ><input type="checkbox" name="consent" required /> Li o aviso e
+            autorizo o contato para este atendimento.</label
+          >
+          <button class="wide" disabled type="submit">
+            Solicitar orçamento
+          </button>
+          <p role="alert" id="error"></p>
+        </section>
+      </form>
+    </main>
+    <script src="./config.js"></script>
+    <script src="./public.js"></script>
+  </body>
+</html>

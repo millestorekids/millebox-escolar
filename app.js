@@ -27,6 +27,7 @@ const pages = [
   "Relatórios",
   "Configurações",
   "Mapa comparativo",
+  "Solicitações dos Pais",
 ];
 const paths = [
   "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",
@@ -41,6 +42,7 @@ const paths = [
   "M4 20V10M12 20V4M20 20v-7",
   "M3 7h5m4 0h9M3 17h10m4 0h4M8 5h4v4H8zM13 15h4v4h-4z",
   "M3 4h18v16H3zM3 10h18M10 4v16",
+  "M3 5h18v14H3zM3 6l9 7 9-7",
 ];
 const icon = (n) =>
   `<svg width="21" height="21" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" fill="none" aria-hidden="true"><path d="${paths[n]}"/></svg>`;
@@ -105,7 +107,7 @@ function render() {
   $("heading").textContent = pages[page];
   $("nav").innerHTML =
     `<div class=logo><b>✦</b> MilleBox <em>Escolar</em></div>` +
-    [0, 1, 2, 11, 3, 4, 5, 6, 7, 8, 9, 10]
+    [0, 1, 2, 11, 3, 4, 5, 12, 6, 7, 8, 9, 10]
       .map((n) =>
         button(icon(n) + pages[n], "go:" + n, n === page ? "active" : ""),
       )
@@ -124,11 +126,13 @@ function render() {
     reports,
     settings,
     compare,
+    parentScreen,
   ][page]();
   if (page === 10) {
     showConflict();
     if ($("login")) $("login").onsubmit = login;
   }
+  if (page === 12) refreshParents();
   if (page === 2) focusPrice();
   status();
 }

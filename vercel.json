@@ -7,5 +7,9 @@
       "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }]
     }
   ],
-  "rewrites": [{ "source": "/fornecedor", "destination": "/fornecedor.html" }]
+  "rewrites": [
+    { "source": "/fornecedor", "destination": "/fornecedor.html" },
+    { "source": "/pais", "destination": "/pais.html" },
+    { "source": "/orcamento", "destination": "/orcamento.html" }
+  ]
 }
