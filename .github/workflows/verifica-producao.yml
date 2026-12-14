@@ -1,4 +1,4 @@
-name: Verificar produção MilleBox 2.3
+name: Verificar produção MilleBox 2.3.1
 on:
   push:
     branches: [verificacao/producao-v22]
@@ -29,29 +29,19 @@ jobs:
                 const req=route.request();
                 return req.method()==='GET' && new URL(req.url()).hostname===host ? route.continue() : route.abort();
               });
-              await page.addInitScript(() => localStorage.setItem('millebox-v2',JSON.stringify({
-                school:'Verificação local', suppliers:[{id:'local',name:'Local'}],
-                items:[{id:'item',qty:1,name:'Item',prices:{local:1}}]
-              })));
               await open('/');
-              await page.locator('#heading').filter({hasText:'Dashboard'}).waitFor();
-              assert.ok(await page.evaluate(()=>window.milleboxTest?.portalEnabled===true && window.milleboxTest.syncEnabled===true && !window.milleboxTest.pilot));
-              await page.locator('aside [data-act="go:3"]').click();
-              await page.locator('[data-act="removeSupplier:local"]').click();
-              await page.locator('dialog input[required][type=checkbox]').waitFor();
-              await page.locator('dialog [data-act=close]').click();
-              await page.locator('aside [data-act="go:2"]').click();
-              await page.getByRole('button',{name:'Excluir cotação',exact:true}).click();
-              await page.locator('dialog input[required][type=checkbox]').waitFor();
-              await page.locator('dialog [data-act=close]').click();
-              assert.equal(await page.locator('aside [data-act="go:12"]').count(),1);
-              console.log('::notice::'+host+' V2.3: ambos os diálogos de exclusão abertos e cancelados, menu dos pais presente');
+              await page.locator('#login button').waitFor();
+              assert.ok(await page.locator('main').isHidden());
+              assert.equal(await page.locator('aside button').count(),0);
+              assert.equal(await page.locator('#login input[type=checkbox]').count(),2);
+              assert.ok(await page.evaluate(()=>window.milleboxTest?.portalEnabled && window.milleboxTest.syncEnabled && !window.milleboxTest.pilot));
+              console.log('::notice::'+host+' V2.3.1 login obrigatório, painel oculto, duas opções de acesso e sincronização habilitada');
               await page.setViewportSize({width:390,height:844});
               await open('/entrar.html');
               await page.locator('#login input[type=password]').waitFor();
               await open('/fornecedor');
               await page.getByText(/Link incompleto/).waitFor();
-              console.log('::notice::'+host+' Dashboard, sincronização ativa, login móvel e portal ativo sem token OK');
+              console.log('::notice::'+host+' Login móvel e portal ativo sem token OK');
               await open('/pais');
               await page.locator('#parentForm button[type=submit]:enabled').waitFor();
               assert.equal(await page.locator('input[name=codigo]').count(),0);
