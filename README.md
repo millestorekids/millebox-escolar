@@ -58,3 +58,13 @@ O CSV de cada fornecedor traz apenas loja, descrição, quantidade e preços. A 
 Para testar, use uma sessão limpa no Preview e restaure [a amostra de compras](tests/compras.json) em Configurações. Não restaure a amostra na operação. Há dois pedidos confirmados, um em compra e um cancelado. Ao selecionar os dois confirmados confira R$ 30,00 no total, R$ 20,00 na Loja de teste e R$ 10,00 na Outra loja. Execute localmente com `node preview.mjs` e `python tests/purchases.py` usando Chromium e Playwright.
 
 Sem migração SQL ou variáveis novas. Para reverter, restaure o deployment da V2.5 (4aba2e2b) na Vercel e recarregue a aplicação.
+
+## V2.7 em homologação — Financeiro e pagamentos
+
+Em **Pedidos → Pagamentos**, registre o que efetivamente recebeu, com valor, data, meio e vencimento opcional do saldo. Use Conferir saldo para iniciar o controle sem recebimento ou alterar o vencimento. Lance também os pagamentos anteriores. Um estorno é um lançamento negativo de correção ou devolução, preservando o histórico. Não informe números de cartão ou credenciais. O aplicativo não cobra, não transfere, não devolve dinheiro e não confirma o pedido automaticamente.
+
+Em **Financeiro → Recebimentos**, o líquido inclui lançamentos menos estornos, inclusive créditos em pedidos cancelados. A receber considera apenas pedidos conferidos entre Aguardando pagamento e Entregue. Vencido é parte desse saldo com vencimento anterior ao dia corrente em São Paulo. Pedidos antigos começam a conferir. Um cancelamento retira a dívida do saldo, mas mantém o valor recebido como crédito a revisar. Os indicadores de venda e custos continuam com suas regras anteriores.
+
+Teste com [compras.json](tests/compras.json) somente em sessão limpa de Preview. A restauração substitui os dados locais. Para o Aluno 1 (R$ 20,00), registre R$ 8,01 via Pix com vencimento ontem. Confira R$ 11,99 vencidos. Registre R$ 11,99 em dinheiro, verifique a quitação e estorne R$ 2,00. O líquido fica em R$ 18,00 e o saldo em R$ 2,00. Confira que o pedido continua confirmado. Teste automatizado com `node preview.mjs` e `python tests/payments.py` (Chromium e Playwright).
+
+Sem migração ou variáveis novas. O campo opcional deals[].ledger acompanha o backup e a sincronização existentes. Usa centavos inteiros e datas de calendário. O Preview padrão mantém os lançamentos locais. O histórico não substitui extratos bancários ou registros fiscais. Para reverter, exporte antes o JSON e restaure o deployment V2.6 (724864e4) na Vercel. A versão anterior não apresenta os lançamentos. Não restaure um backup antigo sobre dados atuais.

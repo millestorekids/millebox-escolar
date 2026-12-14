@@ -10,6 +10,7 @@ const files = [
   "./config.js",
   "./api.js",
   "./app.js",
+  "./payments.js",
   "./data.js",
   "./quote.js",
   "./sales.js",

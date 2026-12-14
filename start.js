@@ -158,6 +158,8 @@ document.addEventListener("click", async (e) => {
         return proposal(find(s.deals, k));
       case "budget":
         return budget();
+      case "receipt":
+        return receiptDialog(find(s.deals, k));
       case "stage": {
         const d = find(s.deals, k);
         return edit(
