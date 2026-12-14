@@ -754,3 +754,23 @@ fieldset[data-option] {
   background: #fff4dc;
   color: #804f08;
 }
+#estimate {
+  background: #e8f6f3;
+  color: #154659;
+  padding: 1rem;
+  border-radius: 12px;
+  margin: 1rem 0;
+  overflow-wrap: anywhere;
+}
+#estimate div {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  margin-bottom: 0.5rem;
+}
+#estimate strong {
+  color: #922c28;
+}
+#proposalText {
+  width: 100%;
+}

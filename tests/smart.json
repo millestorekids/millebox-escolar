@@ -1,0 +1,320 @@
+{
+  "version": 2,
+  "lists": [
+    {
+      "id": "bosque",
+      "name": "Bosque de Atibaia • teste",
+      "school": "teste",
+      "group": "2º ano",
+      "grade": "2º ano",
+      "items": [
+        {
+          "id": "item0",
+          "name": "Estojo grande com 3 divisórias",
+          "qty": 1,
+          "prices": {
+            "loja": 1
+          },
+          "variants": [
+            {
+              "id": "c8e321c2-1b62-4ded-b069-0eb7a960437b",
+              "name": "Estojo básico azul",
+              "cost": 2490,
+              "active": true,
+              "compatible": true,
+              "available": true,
+              "supplier": "loja",
+              "photos": []
+            },
+            {
+              "id": "4b84a3ad-45af-441c-8467-9f431191cd5c",
+              "name": "Estojo estampado",
+              "cost": 3490,
+              "active": true,
+              "compatible": true,
+              "available": true,
+              "supplier": "loja",
+              "photos": []
+            },
+            {
+              "id": "36d9d53f-10b8-4344-8fc5-c32ac0d3ff34",
+              "name": "Estojo especial",
+              "cost": 3990,
+              "active": true,
+              "compatible": true,
+              "available": true,
+              "supplier": "loja",
+              "photos": []
+            }
+          ]
+        },
+        {
+          "id": "item1",
+          "name": "Lápis preto nº 02 (não trazer lapiseira)",
+          "qty": 3,
+          "prices": {
+            "loja": 1
+          },
+          "variants": [
+            {
+              "id": "d53620a5-fc70-4cb4-8ec2-3c383dfb730e",
+              "name": "Lápis tradicional",
+              "cost": 100,
+              "active": true,
+              "compatible": true,
+              "available": true,
+              "supplier": "loja",
+              "photos": []
+            },
+            {
+              "id": "5132aec7-4162-401c-bb7a-2267cfc5f7a4",
+              "name": "Lápis triangular",
+              "cost": 200,
+              "active": true,
+              "compatible": true,
+              "available": true,
+              "supplier": "loja",
+              "photos": []
+            }
+          ]
+        },
+        {
+          "id": "item2",
+          "name": "Borracha grande e macia",
+          "qty": 2,
+          "prices": {
+            "loja": 1
+          }
+        },
+        {
+          "id": "item3",
+          "name": "Caneta marca-texto",
+          "qty": 1,
+          "prices": {
+            "loja": 1
+          }
+        },
+        {
+          "id": "item4",
+          "name": "Apontador com depósito",
+          "qty": 1,
+          "prices": {
+            "loja": 1
+          }
+        },
+        {
+          "id": "item5",
+          "name": "Régua 20 cm",
+          "qty": 1,
+          "prices": {
+            "loja": 1
+          }
+        },
+        {
+          "id": "item6",
+          "name": "Caixa de lápis de cor",
+          "qty": 1,
+          "prices": {
+            "loja": 1
+          }
+        },
+        {
+          "id": "item7",
+          "name": "Caixa de canetinha hidrocor",
+          "qty": 1,
+          "prices": {
+            "loja": 1
+          }
+        },
+        {
+          "id": "item8",
+          "name": "Bloco de papel Canson",
+          "qty": 1,
+          "prices": {
+            "loja": 1
+          }
+        },
+        {
+          "id": "item9",
+          "name": "Tubo de cola bastão grande",
+          "qty": 2,
+          "prices": {
+            "loja": 1
+          }
+        },
+        {
+          "id": "item10",
+          "name": "Tubo de cola líquida pequeno",
+          "qty": 2,
+          "prices": {
+            "loja": 1
+          }
+        },
+        {
+          "id": "item11",
+          "name": "Tesoura escolar sem ponta",
+          "qty": 1,
+          "prices": {
+            "loja": 1
+          }
+        },
+        {
+          "id": "item12",
+          "name": "Caderno capa dura grande espiral 48 folhas",
+          "qty": 3,
+          "prices": {
+            "loja": 1
+          }
+        },
+        {
+          "id": "item13",
+          "name": "Pincel chato nº 6",
+          "qty": 2,
+          "prices": {
+            "loja": 1
+          }
+        },
+        {
+          "id": "item14",
+          "name": "Pote de guache grande amarelo",
+          "qty": 1,
+          "prices": {
+            "loja": 1
+          }
+        },
+        {
+          "id": "item15",
+          "name": "Caderno de desenho 98 folhas grande capa dura",
+          "qty": 1,
+          "prices": {
+            "loja": 1
+          }
+        },
+        {
+          "id": "item16",
+          "name": "Pasta fina com elástico",
+          "qty": 1,
+          "prices": {
+            "loja": 1
+          }
+        },
+        {
+          "id": "item17",
+          "name": "Pasta catálogo com 50 plásticos",
+          "qty": 1,
+          "prices": {
+            "loja": 1
+          }
+        },
+        {
+          "id": "item18",
+          "name": "Livro de leitura adequado à faixa etária para biblioteca da sala",
+          "qty": 1,
+          "prices": {
+            "loja": 1
+          }
+        },
+        {
+          "id": "item19",
+          "name": "Bloco de papel Lumi Paper",
+          "qty": 1,
+          "prices": {
+            "loja": 1
+          }
+        },
+        {
+          "id": "item20",
+          "name": "Material dourado individual de madeira 62 peças",
+          "qty": 1,
+          "prices": {
+            "loja": 1
+          }
+        },
+        {
+          "id": "item21",
+          "name": "Pote de massinha 500 g UTIGUTI",
+          "qty": 1,
+          "prices": {
+            "loja": 1
+          }
+        },
+        {
+          "id": "item22",
+          "name": "Repelente",
+          "qty": 1,
+          "prices": {
+            "loja": 1
+          }
+        },
+        {
+          "id": "item23",
+          "name": "Protetor solar",
+          "qty": 1,
+          "prices": {
+            "loja": 1
+          }
+        },
+        {
+          "id": "item24",
+          "name": "Garrafa de água (evitar acrílico)",
+          "qty": 1,
+          "prices": {
+            "loja": 1
+          }
+        },
+        {
+          "id": "item25",
+          "name": "Flauta doce soprano Yamaha Germânica",
+          "qty": 1,
+          "prices": {
+            "loja": 1
+          }
+        },
+        {
+          "id": "item26",
+          "name": "Pasta fina com elástico — música",
+          "qty": 1,
+          "prices": {
+            "loja": 1
+          }
+        }
+      ],
+      "finance": {
+        "margin": 20,
+        "fixed": 5,
+        "shipping": 3,
+        "discount": 1
+      }
+    }
+  ],
+  "schools": [
+    {
+      "id": "teste",
+      "name": "Colégio Bosque de Atibaia"
+    }
+  ],
+  "suppliers": [
+    {
+      "id": "loja",
+      "name": "Loja de teste",
+      "freight": 2,
+      "discount": 10
+    }
+  ],
+  "clients": [
+    {
+      "id": "A",
+      "name": "Família A"
+    },
+    {
+      "id": "B",
+      "name": "Família B"
+    }
+  ],
+  "deals": [],
+  "events": [],
+  "history": [],
+  "positions": {},
+  "selected": "bosque",
+  "current": "loja"
+}

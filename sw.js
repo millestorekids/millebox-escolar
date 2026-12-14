@@ -21,6 +21,7 @@ const files = [
   "./variants.js",
   "./families.js",
   "./bank.js",
+  "./smart.js",
   "./start.js",
 ];
 if (buildQuery)
