@@ -59,6 +59,7 @@ const assets = [
   "bank.js",
   "smart.js",
   "purchases.js",
+  "messages.js",
   "start.js",
   "prices.js",
   "requests.js",

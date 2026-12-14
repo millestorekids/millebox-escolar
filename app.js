@@ -308,6 +308,7 @@ function catalog(k) {
      : ""
  }
  ${k === "suppliers" ? button("Histórico", "history:" + o.id, "soft") + button("Excluir fornecedor", "removeSupplier:" + o.id, "danger") : ""}
+ ${["clients","suppliers"].includes(k) ? button("WhatsApp", "message:"+k+":"+o.id,"soft") : ""}
  ${button("Editar", "edit:" + k + ":" + o.id, "soft")}</section>`;
      })
      .join("") || "<section>Nenhum cadastro ainda.</section>"
