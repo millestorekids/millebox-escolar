@@ -7,6 +7,10 @@ document.addEventListener("click", async (e) => {
   const row = b.closest("[data-item]");
   try {
     switch (op) {
+      case "removeSupplier":
+        return removeSupplier(find(s.suppliers, k));
+      case "removeQuote":
+        return removeQuote(list(), store());
       case "reuse":
         return historyReview();
       case "requests":

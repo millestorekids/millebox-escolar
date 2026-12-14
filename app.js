@@ -300,7 +300,7 @@ function catalog(k) {
  ${o.fileId ? button(esc(o.fileName), "file:" + o.id, "soft") : ""}`
      : ""
  }
- ${k === "suppliers" ? button("Histórico", "history:" + o.id, "soft") : ""}
+ ${k === "suppliers" ? button("Histórico", "history:" + o.id, "soft") + button("Excluir fornecedor", "removeSupplier:" + o.id, "danger") : ""}
  ${button("Editar", "edit:" + k + ":" + o.id, "soft")}</section>`;
      })
      .join("") || "<section>Nenhum cadastro ainda.</section>"

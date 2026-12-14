@@ -56,3 +56,10 @@ Em incidente, suspender emissão, revogar links em aberto e bloquear os RPCs com
 revoke execute on function public.mb_admin_requests(text,text,text,uuid,text,jsonb,integer,text,text) from authenticated;
 revoke execute on function public.mb_supplier_quote(text,jsonb,jsonb,boolean) from anon;
 ~~~
+
+## Excluir testes com segurança
+
+- Em Cotações, escolha a lista e a loja. Excluir cotação permite selecionar uma resposta por data e identificador ou os preços presenciais e reaproveitados daquela loja na lista. As outras propostas permanecem.
+- Em Fornecedores, Excluir fornecedor remove o cadastro e todas as suas cotações e históricos de preço, inclusive em listas arquivadas. Confira os nomes antes de marcar a confirmação. Para manter o histórico, prefira editar a situação para Inativo. Se houver convite ativo, cancele em Solicitar por link na lista indicada. Se necessário, reative a lista ou a loja para acessar a solicitação.
+- A cópia automática em Configurações restaura o conjunto completo daquele momento. Baixe o JSON mais recente antes de recuperar uma cópia. Aguarde Salvo na nuvem antes de trocar de aparelho e abra a versão mais recente no outro aparelho.
+- O aplicativo filtra respostas excluídas para não reinseri-las. Revisões antigas, registros privados do portal, atividades, pedidos e orçamentos salvos são preservados. Restaurar um backup anterior pode trazer os dados de volta.

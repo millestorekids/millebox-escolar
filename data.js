@@ -54,6 +54,9 @@ function validate(x) {
   }
   if (
     x.version !== 2 ||
+    (x.removedRequests !== undefined &&
+      (!Array.isArray(x.removedRequests) ||
+        !x.removedRequests.every(validId))) ||
     !names.every((k) => records(x[k])) ||
     !["events", "history"].every(
       (k) => Array.isArray(x[k]) && x[k].every(Boolean),
