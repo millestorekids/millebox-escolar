@@ -6,8 +6,8 @@ from playwright.sync_api import sync_playwright
 
 with tempfile.TemporaryDirectory() as profile, subprocess.Popen(['node','tests/team.mjs','--bridge'],stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True) as db,sync_playwright() as w:
  owner,member,other=json.loads(db.stdout.readline())
- def rpc(actor,scope=None,body=None,team=False):
-  print(json.dumps(dict(actor=actor,owner=scope,body=body,team=team)),file=db.stdin,flush=True)
+ def rpc(actor,scope=None,body=None,team=False,revision=None):
+  print(json.dumps(dict(actor=actor,owner=scope,body=body,team=team,revision=revision)),file=db.stdin,flush=True)
   return json.loads(db.stdout.readline())
  browser=w.chromium.launch(executable_path='/usr/bin/chromium')
  faults=[]
@@ -29,7 +29,8 @@ with tempfile.TemporaryDirectory() as profile, subprocess.Popen(['node','tests/t
      res=rpc(actor,body=r.post_data_json)
      if fault=='lost':return route.abort()
     else:
-     res=rpc(actor,parse_qs(u.query)['user_id'][0][3:])
+     params=parse_qs(u.query)
+     res=rpc(actor,params["user_id"][0][3:],revision=params["revision"][0][3:] if "revision" in params else None)
     return route.fulfill(json=res,status=200 if isinstance(res,list) else 409)
    return route.fulfill(json=[])
   p.route('**/*',handle)
@@ -50,7 +51,15 @@ with tempfile.TemporaryDirectory() as profile, subprocess.Popen(['node','tests/t
  for i in seed['lists'][0]['items']:i['prices']={}
  a.evaluate('data=>{s=box.data=data;save();go(2)}',seed)
  synced(a)
+ b=device(owner,1280)
+ b.evaluate('go(2)')
+ assert '0% concluído' in b.inner_text('#meter')
+ b.select_option('[name=mode]','Lista completa')
+ assert b.evaluate("!box.pending && document.activeElement.name==='price'")
  a.context.set_offline(True)
+ # Older client saved a view change as a whole new revision.
+ b.evaluate("save()")
+ synced(b)
  a.evaluate("""()=>{for(let n=0;n<11;n++){
  const el=document.querySelector('[name=price]');el.value='2,50';el.dispatchEvent(new Event('input',{bubbles:true}));
  if(n<10)document.querySelector('.wide').click();
@@ -61,8 +70,11 @@ with tempfile.TemporaryDirectory() as profile, subprocess.Popen(['node','tests/t
  a.wait_for_function('!!syncError&&box.pending')
  assert 'Sincronizado com sucesso' not in a.inner_text('#status')
  synced(a)
- assert a.evaluate('box.revision===2')
- b=device(owner,1280)
+ assert a.evaluate('box.revision===3')
+ b.evaluate("window.dispatchEvent(new Event('focus'))")
+ b.wait_for_function("document.querySelector('#meter').innerText.includes('41%')")
+ assert b.input_value('[name=mode]')=='Lista completa'
+ assert b.locator('[name=price]').first.input_value()=='2,50'
  assert b.evaluate('progress(list(),store()).percent===41')
  b.evaluate("list().items[2].prices.loja=4;save()")
  synced(b)

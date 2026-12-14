@@ -133,6 +133,20 @@ function syncFailure(e) {
     ? msg
     : "Falha de conexão ou validação. Nova tentativa automática.";
 }
+// Navegação local não é uma edição comercial, inclusive em versões anteriores.
+function sameOperations(a, b) {
+  const business = ({ selected, current, positions, ...rest }) => rest;
+  return sameJSON(business(a), business(b));
+}
+function withLocalView(payload) {
+  const data = structuredClone(payload);
+  if (data.lists.some((l) => l.id === s.selected && !l.archived))
+    data.selected = s.selected;
+  if (data.suppliers.some((p) => p.id === s.current && p.state !== "Inativo"))
+    data.current = s.current;
+  data.positions = { ...data.positions, ...s.positions };
+  return data;
+}
 async function sync() {
   if (
     aiOnly ||
@@ -186,6 +200,43 @@ async function sync() {
       box.revision = row.revision;
       delete box.inFlight;
     }
+    // Comprovar pelo histórico que só houve navegação de um lado antes de reconciliar.
+    let navigationOnly = false;
+    if (
+      row &&
+      box.pending &&
+      box.revision > 0 &&
+      row.revision > box.revision &&
+      !box.inFlight
+    ) {
+      const token = box.token,
+        revision = box.revision;
+      const [base] = await req(
+        endpoint +
+          "?user_id=eq." +
+          encodeURIComponent(user_id) +
+          "&revision=eq." +
+          revision +
+          "&limit=1",
+      );
+      if (!active() || box.token !== token || box.revision !== revision) return;
+      if (localStorage.getItem(key) !== raw) {
+        failed = true;
+        return;
+      }
+      if (base && base.revision === revision) {
+        validRow(base, user_id);
+        const local = JSON.parse(JSON.stringify(s));
+        navigationOnly = sameOperations(local, base.payload);
+        if (
+          !navigationOnly &&
+          sameOperations(base.payload, row.payload) &&
+          !losesQuotes(base.payload, local)
+        ) {
+          box.revision = row.revision;
+        }
+      }
+    }
     const alreadyConfirmed =
       row &&
       row.token === box.token &&
@@ -193,21 +244,31 @@ async function sync() {
       !box.pending &&
       box.lastSync;
     if (row && row.token === box.token) {
-      if (box.pending && !sameJSON(row.payload, JSON.parse(JSON.stringify(s))))
-        throw Error("Resposta inválida");
+      if (!sameOperations(row.payload, JSON.parse(JSON.stringify(s)))) {
+        conflict = row;
+        return;
+      }
       box.revision = row.revision;
       box.pending = false;
     } else if (row && row.revision !== box.revision) {
       const empty = !box.revision && !hasData(s);
-      if ((box.pending && !empty) || losesQuotes(s, row.payload)) {
+      if (
+        (box.pending && !empty && !navigationOnly) ||
+        losesQuotes(s, row.payload)
+      ) {
         conflict = row;
         return;
       }
       if (
         modal.open ||
-        document.activeElement?.matches(
+        (document.activeElement?.matches(
           "input,textarea,select,[contenteditable]",
-        )
+        ) &&
+          !(
+            page === 2 &&
+            document.activeElement.name === "price" &&
+            document.activeElement.dataset.autoFocus === "true"
+          ))
       ) {
         cloud = "Atualização disponível • termine a edição";
         return;
@@ -216,7 +277,7 @@ async function sync() {
       if (!empty && !box.lastSync) localCopy(s);
       const next = {
         ...box,
-        data: row.payload,
+        data: withLocalView(row.payload),
         token: row.token,
         revision: row.revision,
         pending: false,
@@ -466,7 +527,7 @@ async function compareSync() {
           busy ||
           failed ||
           localStorage.getItem(key) !== raw ||
-          (remote && remote.revision <= box.revision)
+          (remote && remote.revision < box.revision)
         ) {
           notify("As versões mudaram. Compare novamente.");
           return false;

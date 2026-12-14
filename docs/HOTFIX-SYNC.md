@@ -58,3 +58,11 @@ Para reverter, pause edições, exporte as bases, desative vínculos da equipe a
 - Execute node preview.mjs para Preview local. Para os testes integrados, gere dist com VERCEL_ENV=production, MB_V2_RELEASE=versions-001-approved e MB_TEAM_SYNC=006 somente no computador de testes. Não publique esse build. Os testes interceptam HTTP.
 - Com Chromium, Python Playwright e @electric-sql/pglite disponíveis, execute python tests/sync.py e node tests/team.mjs. O adaptador usa autenticação simulada e PostgreSQL descartável com as migrações 001 e 006.
 - Execute python tests/check-backup.py. Para first_login.py e account.py gere o build de produção local sem MB_TEAM_SYNC. Para smoke.py, parents.py e portal.py sirva a raiz local na porta 3000. Os testes dos portais usam PGlite. Não há operação financeira, disparo ou escrita em produção.
+
+## Acompanhamento direto no notebook
+
+A operação normal não depende de exportação ou restauração de JSON. A mesma conta e o mesmo domínio bastam quando ambos os dispositivos têm o hotfix e acesso à internet. Deixe o celular original conectado até a confirmação. No notebook, abra Cotações e escolha a mesma lista e fornecedor. Ao voltar à janela ou na consulta periódica, o painel recebe a revisão confirmada. Um foco automático no primeiro preço não impede a atualização. Se estiver digitando, conclua a edição e saia do campo.
+
+A seleção de lista, fornecedor e visualização é preservada no aparelho e não gera uma gravação comercial por si só. Se um dispositivo antigo publicou uma revisão enquanto o celular estava offline, o sistema pode consultar a revisão de origem. Se só mudou a navegação em um dos lados, a versão com alterações comerciais pode avançar sem escolher um arquivo. Se os dois lados alteraram dados comerciais, a comparação direta entre o aparelho e a nuvem continua disponível em Configurações, sem arquivo. Não use o Preview para acessar dados locais do domínio de produção.
+
+O teste tests/sync.py mantém o notebook em Lista completa, com foco automático no preço e progresso inicial de 0%. Simula uma revisão por navegação na versão anterior, 11 respostas offline no celular, perda da resposta do servidor e retorno ao notebook. Confere percentual, valor do primeiro item e preservação do modo de visualização.

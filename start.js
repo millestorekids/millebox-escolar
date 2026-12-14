@@ -67,7 +67,7 @@ document.addEventListener("click", async (e) => {
       }
       case "use":
         s.selected = k;
-        save();
+        persist();
         return go(2);
       case "archive":
         l.archived = !l.archived;
@@ -331,7 +331,7 @@ document.addEventListener("change", async (e) => {
     query = "";
     if (t.name === "mode") position().mode = t.value;
     else s[t.name] = t.value;
-    save();
+    persist();
     render();
   }
   if (t.dataset.win) {

@@ -60,7 +60,7 @@ if (process.argv.includes("--bridge")) {
   await db.query("update mb_team_members set owner_id=$1", [owner]);
   console.log(JSON.stringify([owner, b, c]));
   for await (const line of createInterface({ input: process.stdin })) {
-    const { actor, owner, body, team } = JSON.parse(line);
+    const { actor, owner, body, team, revision } = JSON.parse(line);
     await user(actor);
     try {
       const result = team
@@ -79,8 +79,8 @@ if (process.argv.includes("--bridge")) {
               ],
             )
           : await db.query(
-              "select * from millebox_versions where user_id=$1  order by revision desc limit 1",
-              [owner],
+              "select * from millebox_versions where user_id=$1 and ($2::bigint is null or revision=$2) order by revision desc limit 1",
+              [owner, revision ?? null],
             );
       console.log(JSON.stringify(result.rows));
     } catch (e) {
