@@ -152,7 +152,13 @@ function recover() {
     );
     return {
       raw: localStorage.getItem(key),
-      box: { data: fresh(), pending: true, token: uid(), revision: 0 },
+      box: {
+        damaged: true,
+        data: fresh(),
+        pending: true,
+        token: uid(),
+        revision: 0,
+      },
     };
   }
 }
@@ -168,20 +174,11 @@ function notify(message) {
   clearTimeout(noticeTimer);
   noticeTimer = setTimeout(() => ($("notice").textContent = ""), 4000);
 }
-function status() {
-  $("status").textContent = failed
-    ? "Falha local • baixe um backup agora"
-    : (!navigator.onLine
-        ? "Sem conexão — dados salvos localmente"
-        : cloud || "Salvo neste aparelho") +
-      (aiOnly
-        ? " • Preview sem sincronização"
-        : box.pending
-          ? " • Sincronização pendente"
-          : "");
-  if (session) photoStatus();
-}
 function persist() {
+  if (box.damaged) {
+    status();
+    return false;
+  }
   try {
     if (localStorage.getItem(key) !== raw) throw Error();
     const next = JSON.stringify(box);
@@ -198,13 +195,13 @@ function persist() {
   return !failed;
 }
 function save(message) {
-  if (message) s.events.unshift({ time: Date.now(), message });
+  if (message)
+    s.events.unshift({ time: Date.now(), message, actor: session?.user.id });
   box.token = uid();
   box.pending = true;
   cloud = conflict ? "Conflito • abra Configurações" : "";
   if (persist() && session && !aiOnly && !conflict) {
-    clearTimeout(timer);
-    timer = setTimeout(sync, 800);
+    scheduleWrite();
   }
 }
 function download(name, data, type = "application/json") {
@@ -219,6 +216,19 @@ function backup(data = s) {
 }
 function restore(data, remote) {
   const next = validate(data);
+  if (
+    busy ||
+    failed ||
+    (remote &&
+      (!remote.token ||
+        remote.revision <= box.revision ||
+        losesQuotes(s, next)))
+  )
+    return notify(
+      "Versão indisponível ou desatualizada. Confira a sincronização.",
+    );
+  if (!remote && !hasData(next) && hasData(s))
+    return notify("Backup vazio. Dados existentes preservados.");
   if (!confirm("Guardar uma cópia local do estado atual e abrir estes dados?"))
     return;
   try {
@@ -226,85 +236,26 @@ function restore(data, remote) {
   } catch {
     return notify("Sem espaço para cópia de segurança");
   }
+  delete box.damaged;
   s = box.data = next;
   if (remote) {
     box.revision = remote.revision;
     box.token = remote.token;
     box.pending = false;
     conflict = null;
-    cloud = "Salvo na nuvem";
+    box.lastSync = Date.now();
+    cloud = "";
+    delete box.inFlight;
     persist();
   } else save("Backup restaurado");
   go(0);
 }
 const endpoint = "/rest/v1/millebox_versions";
-async function sync() {
-  if (aiOnly || !session || busy || failed || !navigator.onLine || conflict)
-    return;
-  const user_id = session.user.id;
-  if (box.owner && box.owner !== user_id)
-    return notify("Rascunho de outra conta. Use um perfil separado.");
-  busy = true;
-  cloud = "Sincronizando…";
-  status();
-  try {
-    const [row] = await req(
-      endpoint +
-        "?user_id=eq." +
-        encodeURIComponent(user_id) +
-        "&order=revision.desc&limit=1",
-    );
-    if (session?.user.id !== user_id || failed) return;
-    if (row && row.token === box.token) {
-      box.revision = row.revision;
-      box.pending = false;
-    } else if ((row?.revision || 0) !== box.revision) {
-      if (!row) throw Error("Versão ausente");
-      conflict = row;
-      cloud = "Conflito • abra Configurações";
-      return;
-    } else if (!row && !names.some((k) => s[k].length)) {
-      box.pending = false;
-      cloud = "Sem versão V2 • recupere a V1 em Configurações";
-      persist();
-      return;
-    } else if (box.pending) {
-      const token = box.token,
-        revision = box.revision + 1;
-      const [result] = await req(endpoint, {
-        method: "POST",
-        headers: { Prefer: "return=representation" },
-        body: JSON.stringify({ user_id, revision, token, payload: s }),
-      });
-      if (result?.token !== token || result.revision !== revision)
-        throw Error();
-      box.revision = revision;
-      box.pending = token !== box.token;
-    }
-    cloud = box.pending ? "" : "Salvo na nuvem";
-    persist();
-  } catch {
-    cloud = "Falha na sincronização • verifique conta e migração";
-  } finally {
-    busy = false;
-    status();
-    if (page === 10) showConflict();
-    clearTimeout(timer);
-    if (
-      session &&
-      !conflict &&
-      !failed &&
-      navigator.onLine &&
-      (box.pending || cloud.startsWith("Falha"))
-    )
-      timer = setTimeout(sync, cloud ? 15000 : 800);
-  }
-}
 addEventListener("online", () => {
   status();
   sync();
 });
-addEventListener("offline", status);
+addEventListener("offline", () => status());
 addEventListener("beforeunload", (e) => {
   if (failed) {
     e.preventDefault();
@@ -344,6 +295,7 @@ function settings() {
 function backupSettings() {
   return (
     '<div id="conflict"></div>' +
+    recoveryPanel() +
     panel(
       "Dados neste aparelho",
       `${Object.keys(localStorage)
@@ -380,6 +332,10 @@ async function login(e) {
     });
     if (!result?.user?.id || !result.access_token)
       throw Error("Sessão inválida");
+    if (box.damaged)
+      return notify(
+        "Cópia local inválida. Preserve o armazenamento e solicite recuperação.",
+      );
     if (box.owner && box.owner !== result.user.id)
       return notify("Este aparelho contém dados de outra conta.");
     if (

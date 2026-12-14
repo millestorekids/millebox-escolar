@@ -1,0 +1,48 @@
+<!doctype html><html lang="pt-BR"><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Conferir cotação • MilleBox Escolar</title>
+<style>body{background:#f1f6f9;color:#123847;font:16px/1.5 system-ui;margin:auto;padding:1em;max-width:760px}label,section{display:block;padding:1em;background:white;border-radius:14px;margin:1em 0;overflow-wrap:anywhere}input{display:block;width:100%;margin-top:.6em}button{background:#007a73;color:white;border:0;border-radius:10px;font:inherit;padding:.8em}h2{font-size:1.1em}</style>
+<h1>Conferir cotação</h1>
+<p>Comparação local, sem internet. Não envia arquivos, não grava alterações e não acessa a conta. Use backups V2 da mesma conta. Um arquivo do computador só representa a nuvem se foi obtido por “Baixar nuvem”.</p>
+<label>1. Backup do celular<input id="cell" type="file" accept=".json"></label>
+<label>2. Backup da nuvem ou outro aparelho (opcional)<input id="other" type="file" accept=".json"></label>
+<button id="run">Conferir preços e progresso</button>
+<div id="result" aria-live="polite"></div>
+<script>
+const get=id=>document.getElementById(id);
+async function load(id){
+ const file=get(id).files[0];if(!file)return;
+ const x=JSON.parse(await file.text());
+ if(x.version!==2||!Array.isArray(x.lists)||!Array.isArray(x.suppliers))throw Error();
+ return x;
+}
+get("run").onclick=async()=>{
+ const out=get("result");out.replaceChildren();
+ function line(tag,text,parent=out){const el=document.createElement(tag);el.textContent=text;parent.append(el);return el;}
+ try{
+ const a=await load("cell"),b=await load("other");
+ if(!a)return line("p","Escolha o backup do celular.");
+ const fmt=x=>x===undefined?"sem resposta":x===null?"indisponível":x.toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
+ const price=(i,id)=>i&&Object.hasOwn(i.prices,id)?i.prices[id]:undefined;
+ const union=(x,y)=>[...new Map([...(y||[]),...x].map(i=>[i.id,i])).values()];
+ for(const l of union(a.lists,b?.lists))for(const p of union(a.suppliers,b?.suppliers)){
+ const left=a.lists.find(t=>t.id===l.id)?.items||[],right=b?.lists.find(t=>t.id===l.id)?.items||[];
+ const progress=items=>{const n=items.filter(i=>price(i,p.id)!==undefined).length;return items.length?n+"/"+items.length+" ("+Math.round(100*n/items.length)+"%)":"lista ausente";};
+ if(![...left,...right].some(i=>price(i,p.id)!==undefined))continue;
+ const box=line("section","");
+ line("h2",l.name+" · "+p.name,box);line("p","Celular • "+progress(left),box);
+ if(b)line("p","Segundo arquivo • "+progress(right),box);
+ let count=0;
+ for(const i of union(left,right)){
+ const x=price(left.find(j=>j.id===i.id),p.id),y=price(right.find(j=>j.id===i.id),p.id);
+ if(x===y)continue;
+ count++;
+ line("p",i.name+" • "+fmt(x)+(b?" / "+fmt(y):""),box);
+ }
+ if(b)line("strong",count+" diferenças de preço ou disponibilidade por identificador",box);
+ }
+ if(!out.childElementCount)line("p","Nenhuma resposta de fornecedor cadastrado encontrada. Preserve os arquivos.");
+ }catch{out.replaceChildren();line("p","Não foi possível ler o backup. Preserve os arquivos originais.");}
+};
+</script></html>

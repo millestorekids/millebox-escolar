@@ -13,6 +13,7 @@ const files = [
   "./payments.js",
   "./logistics.js",
   "./data.js",
+  "./sync.js",
   "./quote.js",
   "./sales.js",
   "./prices.js",

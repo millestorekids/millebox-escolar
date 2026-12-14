@@ -128,6 +128,7 @@ with TemporaryDirectory() as profile, sync_playwright() as w:
     p.click('footer button:last-child')
     assert p.evaluate('list().items.length')==5
     p.wait_for_function('!box.pending')
+    p.evaluate("save();clearTimeout(timer)")
     rows.append(dict(rows[-1],token='other',revision=len(rows)+1))
     navigate(10)
     click('sync')
@@ -158,7 +159,7 @@ with TemporaryDirectory() as profile, sync_playwright() as w:
         navigate(10)
     p.wait_for_function('!box.pending')
     p.evaluate("window.fetch=async()=>{throw Error('simulated error')};save();void sync()")
-    p.wait_for_function("cloud.startsWith('Falha')")
+    p.wait_for_function("!!syncError")
     assert p.evaluate("JSON.parse(localStorage.getItem(key)).pending")
     assert not errors,errors
     print('OK: migration, restart, offline, suppliers, comparison, sales, reconnect, AI, conflict, layouts')
