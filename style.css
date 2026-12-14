@@ -642,3 +642,42 @@ header #status {
     max-width: calc(100% - 54px);
   }
 }
+
+/* Banco de preços */
+#bankFilters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(170px, 100%), 1fr));
+  gap: 0 12px;
+}
+#bankFilters label,
+.bank .cards section {
+  min-width: 0;
+}
+.bank .cards {
+  align-items: start;
+}
+.bank .pair {
+  justify-content: space-between;
+}
+.bank summary {
+  cursor: pointer;
+  color: var(--green);
+  font-weight: 600;
+}
+.bankBest,
+.bankWarn {
+  padding: 12px;
+  margin: 14px 0;
+  border-radius: 12px;
+}
+.bankBest {
+  background: #e0f5ef;
+  color: var(--ink);
+}
+.bankBest strong {
+  font-size: 22px;
+}
+.bankWarn {
+  background: #fff4dc;
+  color: #804f08;
+}

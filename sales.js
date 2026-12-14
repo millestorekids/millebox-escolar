@@ -39,6 +39,7 @@ function stats() {
   const done = sessions.filter((a) => a.total && a.total === a.done).length;
   return metrics([
     ["Listas ativas", active().length, 1],
+    ["Registros de preço", s.history.length, 13],
     [
       "Respostas do portal",
       s.lists.reduce((v, l) => v + (l.portalQuotes?.length || 0), 0),
