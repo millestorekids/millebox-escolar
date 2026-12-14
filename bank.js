@@ -21,6 +21,87 @@ const bankFields = ["model", "color", "size", "specs", "category", "notes"];
 const bankDate = new Intl.DateTimeFormat("sv-SE", {
   timeZone: "America/Sao_Paulo",
 });
+// Preserve o custo anterior sem copiar fotos ou observações de clientes.
+function versionCost(v) {
+  const {
+    name,
+    brand,
+    model,
+    color,
+    theme,
+    cost,
+    date,
+    valid,
+    supplier,
+    active,
+    available,
+    compatible,
+    request,
+    quotedAt,
+  } = v;
+  return {
+    name,
+    brand,
+    model,
+    color,
+    theme,
+    cost,
+    date,
+    valid,
+    supplier,
+    active,
+    available,
+    compatible,
+    request,
+    quotedAt,
+  };
+}
+function variantPrices(l, i, v) {
+  const history = Array.isArray(v.priceLog)
+    ? v.priceLog.filter((h) => h && Number.isSafeInteger(h.cost))
+    : [];
+  return [v, ...history].map((val, n) => {
+    const time = val.date
+      ? val.quotedAt &&
+        Number.isFinite(val.quotedAt) &&
+        bankDate.format(val.quotedAt) === val.date
+        ? val.quotedAt
+        : Date.parse(val.date + "T12:00:00-03:00")
+      : 0;
+    const details = {
+      ...i,
+      brand: val.brand || i.brand,
+      model: val.model || i.model,
+      color: val.color || i.color,
+    };
+    const row = priceRecord(
+      l,
+      details,
+      { id: val.supplier },
+      val.available ? val.cost / 100 : null,
+      {},
+      "Variação",
+      val.valid,
+      time,
+    );
+    const compatible =
+      val.compatible &&
+      ["brand", "model", "color"].every(
+        (k) =>
+          !i[k] ||
+          !val[k] ||
+          normalizeMaterial(i[k]) === normalizeMaterial(val[k]),
+      );
+    return {
+      ...row,
+      option: val.name,
+      theme: val.theme,
+      archivedCost: n > 0,
+      disabled: !val.active,
+      review: !compatible || !val.supplier,
+    };
+  });
+}
 function bankRows(data, today) {
   const suppliers = new Map(data.suppliers.map((p) => [p.id, p]));
   const rows = data.history
@@ -38,6 +119,7 @@ function bankRows(data, today) {
   );
   for (const l of data.lists) {
     for (const i of l.items) {
+      for (const v of variants(i)) rows.push(...variantPrices(l, i, v));
       for (const [id, price] of Object.entries(i.prices)) {
         const d = i.entries?.[id] || {};
         if (d.reused || recorded.has(JSON.stringify([l.id, i.id, id])))
@@ -76,6 +158,8 @@ function bankRows(data, today) {
       h.unit,
       ...bankFields.map((k) => h.specs?.[k]),
       h.alternative,
+      h.option,
+      h.theme,
     ];
     h.product = JSON.stringify(attrs.map(normalizeMaterial));
     h.search = normalizeMaterial([...attrs, h.supplier?.name].join(" "));
@@ -88,27 +172,31 @@ function bankRows(data, today) {
       (!/^\d{4}-\d{2}-\d{2}$/.test(h.valid) ||
         !Number.isFinite(Date.parse(h.valid)) ||
         new Date(h.valid).toISOString().slice(0, 10) !== h.valid);
-    h.state = latest.has(pair)
-      ? "Anterior"
-      : !h.supplier || h.supplier.state === "Inativo"
-        ? "Inativo"
-        : h.price === null
-          ? "Sem estoque"
-          : !h.specs ||
-              h.alternative ||
-              !h.day ||
-              h.day > today ||
-              invalid ||
-              !Number.isSafeInteger(h.value) ||
-              h.value <= 0
-            ? "Revisar"
-            : !h.valid
-              ? "Sem validade"
-              : h.valid < today
-                ? "Vencido"
-                : "Vigente";
-    if (!latest.has(pair)) latest.set(pair, h);
-    else {
+    h.state =
+      h.archivedCost || latest.has(pair)
+        ? "Anterior"
+        : h.review
+          ? "Revisar"
+          : h.disabled || !h.supplier || h.supplier.state === "Inativo"
+            ? "Inativo"
+            : h.price === null
+              ? "Sem estoque"
+              : !h.specs ||
+                  h.alternative ||
+                  !h.day ||
+                  h.day > today ||
+                  invalid ||
+                  !Number.isSafeInteger(h.value) ||
+                  h.value <= 0
+                ? "Revisar"
+                : !h.valid
+                  ? "Sem validade"
+                  : h.valid < today
+                    ? "Vencido"
+                    : "Vigente";
+    if (!latest.has(pair)) {
+      if (!h.archivedCost) latest.set(pair, h);
+    } else {
       const newest = latest.get(pair);
       if (newest.previous === undefined && h.value > 0 && h.day)
         newest.previous = h.value;
@@ -153,7 +241,7 @@ function priceBank() {
  <form id="bankFilters">
  ${field("term", "Buscar material, marca ou loja", f.term, "search", 'placeholder="Ex. lápis preto"')}
  ${select("supplier", "Fornecedor", [{ id: "", name: "Todos" }, ...s.suppliers], f.supplier)}
- ${select("source", "Origem", [{ id: "", name: "Todas" }, ...["Avulso", "Presencial", "Portal", "Lista", "Anterior"].map((id) => ({ id, name: id }))], f.source)}
+ ${select("source", "Origem", [{ id: "", name: "Todas" }, ...["Avulso", "Presencial", "Portal", "Variação", "Lista", "Anterior"].map((id) => ({ id, name: id }))], f.source)}
  ${select("days", "Período", [{ id: "", name: "Todo o histórico" }, ...[7, 30, 90, 365].map((n) => ({ id: String(n), name: "Últimos " + n + " dias" }))], f.days)}
  ${select("state", "Situação", [{ id: "", name: "Todas" }, ...bankStates.map((id) => ({ id, name: id }))], f.state)}
  </form>
@@ -212,6 +300,8 @@ function bankCard({ rows, live, mean }) {
     best = live[0],
     high = live.at(-1);
   const attrs = [
+    first.option,
+    first.theme,
     first.brand || "Marca não informada",
     first.unit || "Unidade não informada",
     ...bankFields.map((k) => first.specs?.[k]),
@@ -339,6 +429,8 @@ function bankCSV() {
   const lines = [
     [
       "Material",
+      "Variação",
+      "Tema",
       "Marca",
       "Unidade",
       "Modelo",
@@ -356,6 +448,8 @@ function bankCSV() {
     ],
     ...rows.map((h) => [
       h.name,
+      h.option,
+      h.theme,
       h.brand,
       h.unit,
       ...bankFields.slice(0, -1).map((k) => h.specs?.[k]),

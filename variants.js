@@ -121,6 +121,18 @@ function editVariant(i, v, copy) {
         compatible: !!values.compatible,
       };
       if (copy || next.supplier !== a.supplier) delete next.request;
+      if (copy || !v) {
+        delete next.priceLog;
+        next.quotedAt = Date.now();
+      }
+      if (
+        v &&
+        !copy &&
+        JSON.stringify(versionCost(v)) !== JSON.stringify(versionCost(next))
+      ) {
+        next.priceLog = [versionCost(v), ...(v.priceLog || [])];
+        next.quotedAt = Date.now();
+      }
       if (v && !copy) Object.assign(v, next);
       else (i.variants ??= []).push(next);
       save("Variação salva");

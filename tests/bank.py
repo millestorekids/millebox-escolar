@@ -71,6 +71,20 @@ with sync_playwright() as w:
     with p.expect_download() as dl: p.click('[data-act="bank:csv"]')
     csv=dl.value.path().read_text()
     assert "'=1+1" in csv and 'test@example' not in csv and len(csv.splitlines())==7
+    p.evaluate("""()=>{
+      const v={id:'model',name:'Estojo azul',supplier:'a',active:true,available:true,compatible:true,date:spToday(),valid:spToday(),cost:3000};
+      const item={id:'sample',name:'Estojo',qty:1,prices:{},variants:[v]};
+      s.lists.push({...newList(),name:'Lista',items:[item]});go(2);openVariants(item)
+    }""")
+    p.click('[data-act="variant:sample:model"]')
+    p.fill('[name=amount]','25,00')
+    p.click('dialog footer button:last-child')
+    p.wait_for_function('list().items[0].variants[0].cost===2500')
+    p.evaluate('modal.close();go(13)')
+    p.select_option('#bankFilters [name=source]','Variação')
+    assert p.evaluate("bankGroups(s,bankFilter)[0].live[0].previous===3000")
+    assert p.evaluate("bankGroups(s,bankFilter)[0].mean===2500")
+    assert p.evaluate("calc().cost===2500")
     assert not errors,errors
     print('Banco OK: login, avulsos, ranking, média, unidade, validade, histórico, filtros, celular, persistência, CSV e HTML')
     b.close()

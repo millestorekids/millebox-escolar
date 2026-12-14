@@ -62,9 +62,11 @@ function currentOffer(i, p) {
   return (!v || v >= spToday()) && (!p.portal || p.valid >= spToday());
 }
 function liveHistory() {
-  return new Set(bankRows(s, spToday())
-    .filter(h => h.state === "Vigente" && h.original)
-    .map(h => h.original));
+  return new Set(
+    bankRows(s, spToday())
+      .filter((h) => h.state === "Vigente" && h.original)
+      .map((h) => h.original),
+  );
 }
 function historyReview() {
   const validHistory = liveHistory();
@@ -412,8 +414,12 @@ function removeSupplier(p) {
         for (const l of next.lists) {
           eraseColumn(l, p.id);
           for (const i of l.items)
-            if (i.variants)
+            if (i.variants) {
               i.variants = i.variants.filter((v) => v.supplier !== p.id);
+              for (const v of i.variants)
+                if (v.priceLog)
+                  v.priceLog = v.priceLog.filter((h) => h.supplier !== p.id);
+            }
           for (const q of l.portalQuotes || [])
             if (q.sourceId === p.id) eraseColumn(l, q.id);
           if (l.portalQuotes)
