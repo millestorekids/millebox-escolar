@@ -1,4 +1,4 @@
-name: Verificar produção MilleBox 3.0
+name: Verificar produção MilleBox Hotfix 3.0
 on:
   push:
     branches: [verificacao/producao-v22]
@@ -37,7 +37,15 @@ jobs:
               assert.ok(await page.evaluate(()=>typeof receiptDialog==='function' && balance({state:'Confirmado',sale:2000,ledger:{entries:[{amount:801}]}}).left===1199));
               assert.ok(await page.evaluate(()=>typeof dispatchDialog==='function' && packed({dispatch:{checked:[true]}}) && !packed({dispatch:{checked:[false]}})));
               assert.ok(await page.evaluate(()=>typeof composeMessage==='function' && brContact('11912345678')==='5511912345678' && suggestions({state:'Cancelado'}).length===0));
-              console.log('::notice::'+host+' V3.0 OK');
+              assert.ok(await page.evaluate(()=>typeof sameOperations==='function' && typeof compareSync==='function' && !window.milleboxTest.teamSync && !aiOnly));
+              assert.equal(await page.locator('#syncInfo,#syncNow').count(),2);
+              const hash=await page.evaluate(async()=>{
+                const url=document.querySelector('script[src^="sync.js"]').src;
+                const bytes=await (await fetch(url)).arrayBuffer();
+                return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');
+              });
+              assert.equal(hash,'bbcab7f17f5c0bc71277af81a3c5025a7ff85bdffe092c4d575236051030f54b');
+              console.log('::notice::'+host+' Hotfix confirmado SHA-256 de sync.js e controles OK');
               assert.ok(await page.locator('main').isHidden());
               assert.equal(await page.locator('aside button').count(),0);
               assert.equal(await page.locator('#login input[type=checkbox]').count(),2);
