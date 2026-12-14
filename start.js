@@ -9,6 +9,10 @@ document.addEventListener("click", async (e) => {
     switch (op) {
       case "family":
         return family(k, id);
+      case "removeSupplier":
+        return removeSupplier(find(s.suppliers, k));
+      case "removeQuote":
+        return removeQuote(list(), store());
       case "reuse":
         return historyReview();
       case "requests":

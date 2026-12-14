@@ -531,3 +531,11 @@ fieldset {
   border: 1px solid var(--line);
   border-radius: 12px;
 }
+
+button.danger {
+  background: #fff5f4;
+  border: 1px solid #e8bfbc;
+  color: #952a28;
+}
+button.danger:hover { background: #ffe6e3; }
+#form footer button.danger { color: white; background: #982c2a; }

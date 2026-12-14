@@ -54,6 +54,9 @@ function validate(x) {
   }
   if (
     x.version !== 2 ||
+    (x.removedRequests !== undefined &&
+      (!Array.isArray(x.removedRequests) ||
+        !x.removedRequests.every(validId))) ||
     !names.every((k) => records(x[k])) ||
     !["events", "history"].every(
       (k) => Array.isArray(x[k]) && x[k].every(Boolean),
@@ -231,6 +234,11 @@ async function sync() {
       if (!row) throw Error("Versão ausente");
       conflict = row;
       cloud = "Conflito • abra Configurações";
+      return;
+    } else if (!row && !names.some((k) => s[k].length)) {
+      box.pending = false;
+      cloud = "Sem versão V2 • recupere a V1 em Configurações";
+      persist();
       return;
     } else if (box.pending) {
       const token = box.token,

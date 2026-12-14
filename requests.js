@@ -101,7 +101,7 @@ function openRequests() {
   async function reload() {
     const next = [];
     for (const p of selected()) next.push(...(await api(p, "list")));
-    rows = next;
+    rows = next.filter((r) => !s.removedRequests?.includes(r.id));
     receiveQuotes(rows);
     responses.innerHTML =
       rows
