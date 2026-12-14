@@ -1,5 +1,5 @@
 const URLBASE = window.milleboxTest?.url || "";
-const aiOnly = URLBASE === "https://jgscnjvsaekxzddyxjdh.supabase.co";
+const aiOnly = window.milleboxTest?.syncEnabled !== true && URLBASE === "https://jgscnjvsaekxzddyxjdh.supabase.co";
 let session = null,
   timer = null,
   busy = false;
