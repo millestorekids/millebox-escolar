@@ -58,7 +58,7 @@ function stats() {
 }
 function home() {
   return `<div class=hero><div><small>MILLEBOX ESCOLAR</small><h1>Material escolar<br>sem complicação.</h1>${button(icon(2) + " Cotação rápida", "go:2", "gold")}${button("＋ Nova lista", "edit:lists", "outline")}</div><img src="./kit.svg" alt=""></div>
- <h2>Visão geral</h2>${stats()}<h2>Resumo financeiro</h2>${totals()}<h2>Atividades recentes</h2><section>${events(5)}</section>`;
+ <h2>Visão geral</h2>${stats()}<h2>Resumo financeiro</h2>${totals()}${messageQueue()}<h2>Atividades recentes</h2><section>${events(5)}</section>`;
 }
 function events(n) {
   return (
@@ -353,7 +353,7 @@ function deals() {
         panel(
           esc(d.student) + " · " + money(d.sale),
           `${esc(find(s.clients, d.client)?.name)} · ${esc(d.name)} · ${date(d.time)}
- <p>${esc(d.state)}</p>${smartDetails(d)}${page === 7 ? receiptButton(d) + deliveryCard(d) : ""}<details><summary>Materiais</summary>${d.lines.map((i) => `<div>${esc(i.store)} · ${esc(i.qty)} × ${esc(i.name)}</div>`).join("")}</details>${button("Atualizar status", "stage:" + d.id)}`,
+ <p>${esc(d.state)}</p>${stage(d) >= 0 && stage(d) < 7 ? button("WhatsApp", "message:deal:"+d.id, "soft") : ""}${smartDetails(d)}${page === 7 ? receiptButton(d) + deliveryCard(d) : ""}<details><summary>Materiais</summary>${d.lines.map((i) => `<div>${esc(i.store)} · ${esc(i.qty)} × ${esc(i.name)}</div>`).join("")}</details>${button("Atualizar status", "stage:" + d.id)}`,
         ),
       )
       .join("") +
