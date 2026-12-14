@@ -31,6 +31,7 @@ with sync_playwright() as w:
         p.fill("[name=password]","mock")
         p.click("#login button")
         p.wait_for_function("!!session && !busy")
+        p.evaluate("go(10)")
         if width==1280:
             assert not rows
             p.click("[data-act=old]")

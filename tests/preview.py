@@ -19,7 +19,7 @@ with sync_playwright() as w:
     from urllib.parse import urlsplit
     page.route("https://fixture.vercel.app/**", lambda route: route.fulfill(
         path=Path("dist") / Path(urlsplit(route.request.url).path).name))
-    page.add_init_script("""localStorage.setItem('millebox:2.0', JSON.stringify({
+    page.add_init_script("""if(!localStorage.getItem('millebox:2.0'))localStorage.setItem('millebox:2.0', JSON.stringify({
       data:{version:2,lists:[],schools:[],suppliers:[],clients:[],deals:[],history:[],events:[],positions:{}},
       revision:0,pending:true,token:'mock'
     }))""")
@@ -36,6 +36,7 @@ with sync_playwright() as w:
     page.click("#login button")
     page.wait_for_function("!!session")
     assert not page.locator('[data-act=sync],[data-act=old]').count()
+    page.evaluate("go(10)")
     assert page.get_by_text("Sessão autenticada").is_visible()
     page.evaluate("go(1)")
     page.click('[data-act=seed]')
@@ -50,7 +51,8 @@ with sync_playwright() as w:
     page.keyboard.press("Escape")
     page.evaluate("go(10)")
     page.click('[data-act=logout]')
-    assert page.locator("#login button").is_visible()
+    page.wait_for_load_state()
+    page.wait_for_selector("#login button")
     assert page.evaluate("!session && list().items.length===27")
     print("Preview OK • Auth e IA simulados, nenhuma chamada REST")
     browser.close()

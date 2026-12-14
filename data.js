@@ -284,10 +284,11 @@ addEventListener("beforeunload", (e) => {
   }
 });
 function showConflict() {
+  if (!$("conflict")) return;
   $("conflict").innerHTML = conflict
     ? panel(
         "Versões diferentes",
-        `A sincronização foi pausada. Confira os backups antes de escolher. ${button("Baixar local", "backup")} ${button("Baixar nuvem", "remote")} ${button("Abrir nuvem", "pull")} ${button("Manter local", "keep")}`,
+        `<p>A sincronização e as exclusões estão pausadas. Baixe as duas cópias antes de escolher. Depois, repita a exclusão.</p><p>Neste aparelho • revisão ${box.revision} · ${s.suppliers.length} fornecedores · ${s.lists.length} listas<br>Nuvem • revisão ${conflict.revision} · ${esc(conflict.payload.suppliers?.length ?? "—")} fornecedores · ${esc(conflict.payload.lists?.length ?? "—")} listas</p> ${button("Baixar local", "backup")} ${button("Baixar nuvem", "remote")} ${button("Abrir nuvem", "pull")} ${button("Manter local", "keep")}`,
       )
     : "";
 }
@@ -309,7 +310,7 @@ function settings() {
                 "</p>" +
                 button("Sair", "logout", "soft")
               : `${esc(session.user.email)} <div>${button("Sincronizar agora", "sync")} ${button("Sair", "logout", "soft")} ${button("Recuperar versão 1 da nuvem", "old", "soft")}</div>`
-            : `<form id="login">${field("email", "E-mail", "", "email", "required autocomplete=username")}${field("password", "Senha", "", "password", "required autocomplete=current-password")}<button>Entrar</button></form>Entre novamente após fechar a página. Use um perfil de navegador por conta.`),
+            : ""),
       ) + backupSettings();
 }
 function backupSettings() {
@@ -344,7 +345,10 @@ async function login(e) {
   try {
     const result = await req("/auth/v1/token?grant_type=password", {
       method: "POST",
-      body: JSON.stringify(Object.fromEntries(new FormData(form))),
+      body: JSON.stringify({
+        email: form.elements.email.value.trim(),
+        password: form.elements.password.value,
+      }),
     });
     if (!result?.user?.id || !result.access_token)
       throw Error("Sessão inválida");
@@ -358,11 +362,21 @@ async function login(e) {
       return;
     box.owner = result.user.id;
     session = result;
+    remembered = form.elements.remember.checked;
+    localStorage.removeItem(authKey);
+    sessionStorage.removeItem(authKey);
+    rememberSession();
+    if (form.elements.recall.checked)
+      localStorage.setItem(
+        authKey + ":email",
+        result.user.email || form.elements.email.value,
+      );
+    else localStorage.removeItem(authKey + ":email");
+    form.reset();
     persist();
-    render();
-    await sync();
-    pollQuotes();
+    enterPanel();
   } catch {
+    session = null;
     notify("Falha de acesso. Confira os dados e a conexão.");
   } finally {
     form.querySelector("button").disabled = false;

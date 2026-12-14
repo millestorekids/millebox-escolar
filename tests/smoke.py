@@ -29,6 +29,7 @@ def launch(width=390):
     c.expose_function('mockApi',mock)
     c.add_init_script("""window.milleboxTest={url:'https://mock.invalid',key:'mock'};window.fetch=async (url,opts={})=>{
         if(!navigator.onLine)throw Error("offline");
+        if(url.includes('/logout')) return new Response(null,{status:204});
         const data=await window.mockApi(new URL(url).pathname,opts.body||null);
         return Response.json(data);
     }""")
@@ -50,10 +51,10 @@ def price(value):
     click('advance')
 
 def login():
-    navigate(10)
     p.fill('[name=email]','demo@example.invalid')
     p.fill('[name=password]','mock')
     p.click('#login button')
+    p.wait_for_function('!!session && !busy')
 
 with TemporaryDirectory() as profile, sync_playwright() as w:
     c,p=launch()
@@ -61,6 +62,7 @@ with TemporaryDirectory() as profile, sync_playwright() as w:
     p.evaluate("a=>localStorage.setItem(legacy,JSON.stringify(a))",legacy)
     p.evaluate("localStorage.removeItem(key)")
     p.reload()
+    login()
     click('go:2')
     assert p.locator('.wide').evaluate("b=>b.getBoundingClientRect().bottom < document.querySelector('aside').getBoundingClientRect().top")
     p.fill('#itemSearch','ausente')
@@ -73,11 +75,13 @@ with TemporaryDirectory() as profile, sync_playwright() as w:
     p.fill('[name=price]','3,')
     c.close()
     c,p=launch()
+    login()
     click('go:2')
     assert p.input_value('[name=price]')=='3,'
     assert p.input_value('[name=found]')=='Azul'
-    c.set_offline(True)
     p.reload()
+    login()
+    c.set_offline(True)
     click('go:2')
     price('3,25')
     click('missing')
@@ -102,7 +106,6 @@ with TemporaryDirectory() as profile, sync_playwright() as w:
     p.fill('[name=student]','Aluno')
     p.click('footer button:last-child')
     assert p.evaluate('s.deals[0].sale')==5200
-    login()
     p.wait_for_function("!box.pending")
     c.set_offline(True)
     navigate(2)
@@ -141,6 +144,9 @@ with TemporaryDirectory() as profile, sync_playwright() as w:
             assert p.evaluate('document.documentElement.scrollWidth<=innerWidth'),(width,n)
     navigate(10)
     click('logout')
+    p.wait_for_load_state()
+    login()
+    navigate(10)
     with p.expect_download() as download:
         click('backup')
     saved=json.loads(download.value.path().read_text())
@@ -150,7 +156,6 @@ with TemporaryDirectory() as profile, sync_playwright() as w:
         p.wait_for_function('document.querySelector("#restore")?.value==="" || page===0')
         assert p.evaluate('list().items.length')==count
         navigate(10)
-    login()
     p.wait_for_function('!box.pending')
     p.evaluate("window.fetch=async()=>{throw Error('simulated error')};save();void sync()")
     p.wait_for_function("cloud.startsWith('Falha')")
