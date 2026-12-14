@@ -1,0 +1,326 @@
+const $ = (id) => document.getElementById(id),
+  uid = () => crypto.randomUUID(),
+  key = "millebox:2.0",
+  legacy = "millebox-v2";
+const fresh = () => ({
+  version: 2,
+  lists: [],
+  schools: [],
+  suppliers: [],
+  clients: [],
+  deals: [],
+  events: [],
+  history: [],
+  positions: {},
+});
+const newList = () => ({
+  id: uid(),
+  created: Date.now(),
+  items: [],
+  finance: { margin: 20 },
+});
+const names = ["lists", "schools", "suppliers", "clients", "deals"];
+function validate(x) {
+  const validId = (v) =>
+    typeof v === "string" && /^[\w-]+$/.test(v) && !(v in Object.prototype);
+  const records = (a) =>
+    Array.isArray(a) &&
+    a.every((i) => validId(i.id) && typeof i.name === "string") &&
+    new Set(a.map((i) => i.id)).size === a.length;
+  const record = (v) => v && typeof v === "object" && !Array.isArray(v);
+  if (!x.version && Array.isArray(x.items) && records(x.suppliers)) {
+    const l = {
+      ...newList(),
+      name: String(x.school || "Lista recuperada"),
+      items: x.items.map((i) => ({ ...i, id: i.id || uid() })),
+      finance: { margin: x.margin ?? 20 },
+    };
+    x = {
+      ...fresh(),
+      lists: [l],
+      selected: l.id,
+      current: x.current,
+      suppliers: x.suppliers,
+    };
+  }
+  if (
+    x.version !== 2 ||
+    !names.every((k) => records(x[k])) ||
+    !["events", "history"].every(
+      (k) => Array.isArray(x[k]) && x[k].every(Boolean),
+    ) ||
+    !x.positions ||
+    typeof x.positions !== "object" ||
+    Array.isArray(x.positions) ||
+    !Object.values(x.positions).every(record) ||
+    !x.lists.every(
+      (l) =>
+        l.finance &&
+        record(l.finance) &&
+        records(l.items) &&
+        l.items.every(
+          (i) =>
+            (!i.entries ||
+              (record(i.entries) && Object.values(i.entries).every(record))) &&
+            Number.isSafeInteger(i.qty) &&
+            i.qty > 0 &&
+            i.prices &&
+            typeof i.prices === "object" &&
+            !Array.isArray(i.prices) &&
+            Object.values(i.prices).every(
+              (v) => v === null || (Number.isFinite(v) && v >= 0),
+            ),
+        ),
+    ) ||
+    !x.deals.every(
+      (d) =>
+        Array.isArray(d.lines) &&
+        d.lines.every(Boolean) &&
+        Number.isFinite(d.cost) &&
+        Number.isFinite(d.sale),
+    )
+  )
+    throw Error("Arquivo inválido");
+  return x;
+}
+function loadLocal() {
+  let raw = localStorage.getItem(key),
+    box = raw
+      ? JSON.parse(raw)
+      : {
+          data: localStorage.getItem(legacy)
+            ? validate(JSON.parse(localStorage.getItem(legacy)))
+            : fresh(),
+          revision: 0,
+          pending: true,
+          token: uid(),
+        };
+  validate(box.data);
+  return { raw, box };
+}
+function recover() {
+  try {
+    return loadLocal();
+  } catch {
+    const damaged = localStorage.getItem(key) ?? localStorage.getItem(legacy);
+    if (damaged == null) throw Error("Armazenamento indisponível");
+    localStorage.setItem(key + ":recuperacao:" + Date.now(), damaged);
+    alert(
+      "Não foi possível abrir o rascunho. Uma cópia bruta foi preservada em Configurações. Restaure um backup antes de sincronizar.",
+    );
+    return {
+      raw: localStorage.getItem(key),
+      box: { data: fresh(), pending: true, token: uid(), revision: 0 },
+    };
+  }
+}
+let { raw, box } = recover();
+let s = box.data,
+  failed = false,
+  cloud = "",
+  conflict = null,
+  noticeTimer;
+function notify(message) {
+  (document.querySelector("dialog[open]") || document.body).append($("notice"));
+  $("notice").textContent = message;
+  clearTimeout(noticeTimer);
+  noticeTimer = setTimeout(() => ($("notice").textContent = ""), 4000);
+}
+function status() {
+  $("status").textContent = failed
+    ? "Falha local • baixe um backup agora"
+    : (!navigator.onLine
+        ? "Sem conexão — dados salvos localmente"
+        : cloud || "Salvo neste aparelho") +
+      (box.pending ? " • Sincronização pendente" : "");
+}
+function persist() {
+  try {
+    if (localStorage.getItem(key) !== raw) throw Error();
+    const next = JSON.stringify(box);
+    localStorage.setItem(key, next);
+    raw = next;
+    failed = false;
+  } catch {
+    failed = true;
+    notify(
+      "Armazenamento cheio ou outra aba alterou os dados. Baixe um backup.",
+    );
+  }
+  status();
+  return !failed;
+}
+function save(message) {
+  if (message) s.events.unshift({ time: Date.now(), message });
+  box.token = uid();
+  box.pending = true;
+  cloud = conflict ? "Conflito • abra Configurações" : "";
+  if (persist() && session && !conflict) {
+    clearTimeout(timer);
+    timer = setTimeout(sync, 800);
+  }
+}
+function download(name, data, type = "application/json") {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([data], { type }));
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+function backup(data = s) {
+  download("millebox-" + Date.now() + ".json", JSON.stringify(data, null, 2));
+}
+function restore(data, remote) {
+  const next = validate(data);
+  if (!confirm("Guardar uma cópia local do estado atual e abrir estes dados?"))
+    return;
+  try {
+    localStorage.setItem(key + ":copia:" + Date.now(), JSON.stringify(s));
+  } catch {
+    return notify("Sem espaço para cópia de segurança");
+  }
+  s = box.data = next;
+  if (remote) {
+    box.revision = remote.revision;
+    box.token = remote.token;
+    box.pending = false;
+    conflict = null;
+    cloud = "Salvo na nuvem";
+    persist();
+  } else save("Backup restaurado");
+  go(0);
+}
+const endpoint = "/rest/v1/millebox_versions";
+async function sync() {
+  if (!session || busy || failed || !navigator.onLine || conflict) return;
+  const user_id = session.user.id;
+  if (box.owner && box.owner !== user_id)
+    return notify("Rascunho de outra conta. Use um perfil separado.");
+  busy = true;
+  cloud = "Sincronizando…";
+  status();
+  try {
+    const [row] = await req(
+      endpoint +
+        "?user_id=eq." +
+        encodeURIComponent(user_id) +
+        "&order=revision.desc&limit=1",
+    );
+    if (session?.user.id !== user_id || failed) return;
+    if (row && row.token === box.token) {
+      box.revision = row.revision;
+      box.pending = false;
+    } else if ((row?.revision || 0) !== box.revision) {
+      if (!row) throw Error("Versão ausente");
+      conflict = row;
+      cloud = "Conflito • abra Configurações";
+      return;
+    } else if (box.pending) {
+      const token = box.token,
+        revision = box.revision + 1;
+      const [result] = await req(endpoint, {
+        method: "POST",
+        headers: { Prefer: "return=representation" },
+        body: JSON.stringify({ user_id, revision, token, payload: s }),
+      });
+      if (result?.token !== token || result.revision !== revision)
+        throw Error();
+      box.revision = revision;
+      box.pending = token !== box.token;
+    }
+    cloud = box.pending ? "" : "Salvo na nuvem";
+    persist();
+  } catch {
+    cloud = "Falha na sincronização • verifique conta e migração";
+  } finally {
+    busy = false;
+    status();
+    if (page === 10) showConflict();
+    clearTimeout(timer);
+    if (
+      session &&
+      !conflict &&
+      !failed &&
+      navigator.onLine &&
+      (box.pending || cloud.startsWith("Falha"))
+    )
+      timer = setTimeout(sync, cloud ? 15000 : 800);
+  }
+}
+addEventListener("online", () => {
+  status();
+  sync();
+});
+addEventListener("offline", status);
+addEventListener("beforeunload", (e) => {
+  if (failed) {
+    e.preventDefault();
+    e.returnValue = true;
+  }
+});
+function showConflict() {
+  $("conflict").innerHTML = conflict
+    ? panel(
+        "Versões diferentes",
+        `A sincronização foi pausada. Confira os backups antes de escolher. ${button("Baixar local", "backup")} ${button("Baixar nuvem", "remote")} ${button("Abrir nuvem", "pull")} ${button("Manter local", "keep")}`,
+      )
+    : "";
+}
+function settings() {
+  return (
+    panel(
+      "Conta Supabase",
+      session
+        ? `${esc(session.user.email)} <div>${button("Sincronizar agora", "sync")} ${button("Sair", "logout", "soft")} ${button("Recuperar versão 1 da nuvem", "old", "soft")}</div>`
+        : `<form id="login">${field("email", "E-mail", "", "email")}${field("password", "Senha", "", "password")}<button>Entrar</button></form>Entre novamente após fechar a página. Use um perfil de navegador por conta.`,
+    ) +
+    '<div id="conflict"></div>' +
+    panel(
+      "Dados neste aparelho",
+      `${Object.keys(localStorage)
+        .filter((k) => k.startsWith(key + ":recuperacao:") && /:\d+$/.test(k))
+        .map((k) => button("Baixar cópia bruta", "raw:" + k.split(":").pop()))
+        .join(
+          "",
+        )} Use um aparelho privado. Os arquivos originais ficam apenas neste navegador. O JSON contém os cadastros e as cotações. ${button("Baixar backup JSON", "backup")} ${button("Exportar CSV da lista", "csv", "soft")}
+ <label>Restaurar JSON da versão 1 ou 2<input type=file id=restore accept=".json"></label>
+ ${Object.keys(localStorage)
+   .filter((k) => k.startsWith(key + ":copia:") && /:\d+$/.test(k))
+   .map((k) =>
+     button(
+       "Recuperar " + date(+k.split(":").pop()),
+       "copy:" + k.split(":").pop(),
+       "soft",
+     ),
+   )
+   .join("")}`,
+    )
+  );
+}
+async function login(e) {
+  e.preventDefault();
+  const form = e.target;
+  form.querySelector("button").disabled = true;
+  try {
+    const result = await req("/auth/v1/token?grant_type=password", {
+      method: "POST",
+      body: JSON.stringify(Object.fromEntries(new FormData(form))),
+    });
+    if (box.owner && box.owner !== result.user.id)
+      return notify("Este aparelho contém dados de outra conta.");
+    if (
+      !box.owner &&
+      !confirm("Vincular os dados deste navegador a esta conta?")
+    )
+      return;
+    box.owner = result.user.id;
+    session = result;
+    persist();
+    render();
+    await sync();
+  } catch {
+    notify("Falha de acesso. Confira os dados e a conexão.");
+  } finally {
+    form.querySelector("button").disabled = false;
+  }
+}

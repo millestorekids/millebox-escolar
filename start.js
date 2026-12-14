@@ -1,0 +1,256 @@
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-act]");
+  if (!b) return;
+  const [op, k, id] = b.dataset.act.split(":"),
+    n = +k,
+    l = find(s.lists, k);
+  const row = b.closest("[data-item]");
+  try {
+    switch (op) {
+      case "go":
+        modal.close();
+        return go(k);
+      case "more":
+        edit(
+          "Menu",
+          pages.map((p, j) => button(p, "go:" + j, "soft")).join(""),
+          () => {},
+        );
+        $("form").querySelector("footer").remove();
+        $("form").insertAdjacentHTML("beforeend", button("Fechar", "close"));
+        return;
+      case "close":
+        return modal.close();
+      case "edit":
+        return editor(k, id);
+      case "items":
+        return review(k);
+      case "seed": {
+        const o = {
+          ...newList(),
+          name: "Colégio Bosque — Atibaia — 2º ano",
+          items: SEED.map(([qty, name]) => ({
+            id: uid(),
+            qty,
+            name,
+            prices: {},
+          })),
+        };
+        s.lists.push(o);
+        s.selected = o.id;
+        save("Lista Bosque adicionada");
+        break;
+      }
+      case "use":
+        s.selected = k;
+        save();
+        return go(2);
+      case "archive":
+        l.archived = !l.archived;
+        save("Status alterado • " + l.name);
+        break;
+      case "duplicate": {
+        const copy = {
+          ...structuredClone(l),
+          ...newList(),
+          archived: false,
+          state: "Rascunho",
+          name: l.name + " (cópia)",
+          items: l.items.map(({ entries, winner, ...i }) => ({
+            ...i,
+            id: uid(),
+            prices: {},
+          })),
+        };
+        s.lists.push(copy);
+        s.selected = copy.id;
+        save("Lista duplicada • " + l.name);
+        break;
+      }
+      case "file": {
+        const f = await fileStore(l.fileId);
+        return f
+          ? download(f.name, f, f.type)
+          : notify("Arquivo disponível apenas no aparelho original.");
+      }
+      case "history":
+        edit(
+          "Histórico de preços",
+          s.history
+            .filter((h) => h.store === k)
+            .map(
+              (h) =>
+                `<article>${esc(h.list)} · ${esc(h.name)} · ${h.price === null ? "Indisponível" : money(cents(h.price))} · ${date(h.time)}</article>`,
+            )
+            .join("") || "Sem preços registrados.",
+          () => {},
+          "Fechar",
+        );
+        return;
+      case "line":
+        addLine({});
+        return drawReview();
+      case "bulk": {
+        const lines = $("bulk")
+          .value.trim()
+          .split("\n")
+          .map((t) => t.match(/^\s*([1-9]\d*)\s*;\s*(.+)$/));
+        if (lines.some((m) => !m)) {
+          $("bulk").setCustomValidity("Use quantidade; descrição");
+          $("bulk").reportValidity();
+          return;
+        }
+        lines.forEach(([, qty, name]) => addLine({ qty, name }));
+        $("bulk").value = "";
+        return drawReview();
+      }
+      case "remove":
+        if (confirm("Excluir esta linha e seus preços na confirmação?"))
+          draft.splice(n, 1);
+        return drawReview();
+      case "up":
+      case "down": {
+        const j = n + (op === "up" ? -1 : 1);
+        if (draft[j]) [draft[n], draft[j]] = [draft[j], draft[n]];
+        return drawReview();
+      }
+      case "extract":
+        return extract(b);
+      case "pause":
+        save("Cotação pausada • " + store().name);
+        return go(0);
+      case "prev":
+      case "next":
+      case "advance":
+      case "skip":
+      case "missing":
+        return move(op, find(list().items, row.dataset.item));
+      case "budget":
+        return budget();
+      case "stage": {
+        const d = find(s.deals, k);
+        return edit(
+          "Acompanhamento manual",
+          select("state", "Status", choices(stages), d.state) +
+            field(
+              "actual",
+              "Custo real total (obrigatório na entrega)",
+              (d.actual ?? d.cost) / 100,
+              "number",
+              "min=0 step=0.01 required",
+            ),
+          (v) => {
+            d.state = v.state;
+            d.actual = cents(v.actual);
+            page = stage(d) < 2 ? 6 : 7;
+            save(d.state + " • " + d.student);
+          },
+        );
+      }
+      case "csv":
+        return csv();
+      case "raw":
+        return download(
+          "recuperacao.json",
+          localStorage.getItem(key + ":recuperacao:" + k),
+        );
+      case "backup":
+        return backup();
+      case "copy":
+        return restore(JSON.parse(localStorage.getItem(key + ":copia:" + k)));
+      case "logout":
+        if (busy) return notify("Aguarde a sincronização.");
+        session = null;
+        conflict = null;
+        cloud = "";
+        clearTimeout(timer);
+        break;
+      case "sync":
+        return sync();
+      case "remote":
+        return backup(conflict.payload);
+      case "pull":
+        return restore(conflict.payload, conflict);
+      case "keep":
+        if (
+          confirm(
+            "Criar nova versão a partir deste aparelho? A anterior ficará no histórico da nuvem.",
+          )
+        ) {
+          box.revision = conflict.revision;
+          conflict = null;
+          save("Conflito resolvido localmente");
+        }
+        break;
+      case "old": {
+        const [r] = await req(
+          "/rest/v1/quotation_drafts?select=payload&user_id=eq." +
+            encodeURIComponent(session.user.id),
+        );
+        return r ? restore(r.payload) : notify("Sem rascunho anterior.");
+      }
+    }
+    render();
+  } catch {
+    notify("Não foi possível concluir a operação.");
+  }
+});
+document.addEventListener("input", (e) => {
+  const t = e.target,
+    r = t.closest("[data-row]"),
+    c = t.closest("[data-item]");
+  if (t.id === "bulk") t.setCustomValidity("");
+  if (t.id === "search")
+    document
+      .querySelectorAll("[data-card]")
+      .forEach(
+        (a) =>
+          (a.hidden = !a.textContent
+            .toLowerCase()
+            .includes(t.value.toLowerCase())),
+      );
+  if (r) draft[r.dataset.row][t.name] = t.value;
+  if (c) record(find(list().items, c.dataset.item), t.name, t.value);
+  if (t.closest("#costs") && t.validity.valid) {
+    list().finance[t.name] = t.value;
+    save();
+    $("summary").innerHTML = summary();
+  }
+});
+document.addEventListener("change", async (e) => {
+  const t = e.target,
+    c = t.closest("[data-item]");
+  if (c && ["price", "availability"].includes(t.name))
+    historyEntry(find(list().items, c.dataset.item));
+  if (t.hasAttribute("data-switch")) {
+    if (t.name === "mode") position().mode = t.value;
+    else s[t.name] = t.value;
+    save();
+    render();
+  }
+  if (t.dataset.win) {
+    find(list().items, t.dataset.win).winner = t.value;
+    save();
+    render();
+  }
+  if (t.id === "restore") {
+    try {
+      restore(JSON.parse(await t.files[0].text()));
+    } catch {
+      notify("Backup inválido.");
+    }
+    t.value = "";
+  }
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && e.target.name === "price") {
+    e.preventDefault();
+    e.target.closest("section").querySelector(".wide").click();
+  }
+});
+if (!raw) persist();
+render();
+if ("serviceWorker" in navigator)
+  navigator.serviceWorker
+    .register("./sw.js")
+    .catch(() => notify("Cache offline indisponível."));
