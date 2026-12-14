@@ -6,7 +6,7 @@
   const active = !!config?.parentsEnabled;
   async function rpc(path, payload) {
     if (!active) throw Error();
-    const response = await fetch(config.url + "/rest/v1/rpc/" + path, {
+    const response = await fetch(config.url + "/rest/v1/rpc/piloto23_" + path, {
       method: "POST",
       headers: { apikey: config.key, "Content-Type": "application/json" },
       cache: "no-store",
@@ -150,7 +150,7 @@
       scrollTo(0, 0);
     } catch (e) {
       error.textContent =
-        e.message === "limit"
+        e.message === "codigo" ? "Código inválido ou vencido. Confira o código do piloto." : e.message === "limit"
           ? "Limite de envios atingido. Tente mais tarde."
           : "Envio não confirmado. Confira os dados, o arquivo e a conexão.";
       submit.disabled =

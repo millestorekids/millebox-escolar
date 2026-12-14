@@ -17,7 +17,7 @@ const linkedDeal = (r) => s.deals.find((d) => d.leadId === r.id);
 async function manage(action, r, params = {}) {
   const owner = session?.user.id;
   if (!owner || !window.milleboxTest?.parentsEnabled) throw Error("disabled");
-  const result = await req("/rest/v1/rpc/mb_manage_lists", {
+  const result = await req("/rest/v1/rpc/piloto23_mb_manage_lists", {
     method: "POST",
     body: JSON.stringify({
       action,
@@ -344,7 +344,7 @@ async function family(action, id) {
         publicUrl("orcamento", secret);
       edit(
         "Enviar pelo WhatsApp",
-        `<p>Confira o destinatário. Marque como enviado apenas após concluir o envio.</p><a id=sendEstimate target=_blank rel="noopener noreferrer" href="${esc(whats(p.whatsapp, text))}">Abrir WhatsApp • ${esc(p.whatsapp)}</a>`,
+        `<label>Link privado para testar sem enviar mensagem<input readonly id="pilotUrl" value="${esc(publicUrl("orcamento", secret))}"></label><a href="${esc(publicUrl("orcamento", secret))}" target="_blank" rel="noopener noreferrer">Abrir orçamento de teste</a><p>Confira o destinatário. Marque como enviado apenas após concluir o envio.</p><a id=sendEstimate target=_blank rel="noopener noreferrer" href="${esc(whats(p.whatsapp, text))}">Abrir WhatsApp • ${esc(p.whatsapp)}</a>`,
         () => setLead(r, 5),
         "Marcar como enviado",
       );
