@@ -1,10 +1,14 @@
 const $ = (id) => document.getElementById(id),
   uid = () => crypto.randomUUID(),
+  previewKey = "millebox:2.0:test:" + URLBASE,
   key =
     URLBASE &&
+    (!aiOnly ||
+      localStorage.getItem(previewKey) !== null ||
+      localStorage.getItem("millebox:2.0") === null) &&
     location.hostname.endsWith(".vercel.app") &&
     location.hostname !== "millebox-escolar.vercel.app"
-      ? "millebox:2.0:test:" + URLBASE
+      ? previewKey
       : "millebox:2.0",
   legacy = "millebox-v2";
 const fresh = () => ({

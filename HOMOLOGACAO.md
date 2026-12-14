@@ -9,7 +9,7 @@
 
 ## Teste autorizado no Supabase existente
 
-O build do Preview usa a configuração pública de navegador da v1, sem depender de variáveis MB_TEST, da referência Git ou de acesso ao histórico durante o build para autenticação e IA. O aplicativo bloqueia REST e não lê nem grava rascunhos remotos nesse modo. A separação é no cliente, não substitui RLS. A sessão fica em memória. Os dados do Preview local anterior ficam separados pela chave do armazenamento. Não edite dados reais no Preview.
+O build do Preview usa a configuração pública de navegador da v1, sem depender de variáveis MB_TEST, da referência Git ou de acesso ao histórico durante o build para autenticação e IA. O aplicativo bloqueia REST e não lê nem grava rascunhos remotos nesse modo. A separação é no cliente, não substitui RLS. A sessão fica em memória. O Preview mantém o rascunho local anterior no mesmo navegador e origem. Se já existir um rascunho autenticado, ele continua com prioridade. Não edite dados reais no Preview.
 
 1. Feche as abas antigas do Preview. Abra o novo deployment em janela privada para o ensaio. Abra /entrar.html ou Mais → Configurações e confira “Preview • Login e IA reais”. Se o título não aparecer, não informe a senha.
 2. Entre com sua conta existente. Não compartilhe senha nem token. Crie uma lista vazia em Listas escolares → Nova lista. Não carregue a lista Bosque antes da importação.

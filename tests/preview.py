@@ -14,7 +14,17 @@ with sync_playwright() as w:
             if (path==='/functions/v1/quick-endpoint')return Response.json({items:[{qty:1,name:'Lápis'}]});
             throw Error("Chamada inesperada");
         }""")
-    page.goto("http://127.0.0.1:3000/dist/entrar.html")
+    # Exercise the storage selection under a Vercel hostname, serving the local build.
+    from pathlib import Path
+    from urllib.parse import urlsplit
+    page.route("https://fixture.vercel.app/**", lambda route: route.fulfill(
+        path=Path("dist") / Path(urlsplit(route.request.url).path).name))
+    page.add_init_script("""localStorage.setItem('millebox:2.0', JSON.stringify({
+      data:{version:2,lists:[],schools:[],suppliers:[],clients:[],deals:[],history:[],events:[],positions:{}},
+      revision:0,pending:true,token:'mock'
+    }))""")
+    page.goto("https://fixture.vercel.app/entrar.html")
+    assert page.evaluate("key==='millebox:2.0'")
     assert page.evaluate("aiOnly")
     assert page.locator("[name=email]").is_visible()
     assert page.locator("[name=password]").is_visible()
