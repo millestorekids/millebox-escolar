@@ -2,17 +2,12 @@ import { mkdirSync, copyFileSync, writeFileSync, readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 
 const production = process.env.VERCEL_ENV === "production";
-if (production && process.env.MB_V2_RELEASE !== "versions-001-approved")
-  throw Error("Produção bloqueada até aprovação do backup e da migração 001.");
-
-// A mesma chave publicável de navegador distribuída na v1. Nunca usar service_role.
-// A origem é fixa e a API do Preview aceita somente autenticação e quick-endpoint.
+if (production) throw Error("Piloto de homologação. Não promover para produção.");
 const client = {
-  syncEnabled: production,
-  parentsEnabled:
-    production && process.env.MB_PARENT_RELEASE === "parents-004-approved",
-  portalEnabled:
-    production && process.env.MB_SUPPLIER_RELEASE === "portal-003-approved",
+  syncEnabled: false,
+  portalEnabled: false,
+  parentsEnabled: process.env.VERCEL_ENV === "preview" &&
+    process.env.VERCEL_GIT_COMMIT_REF === "homologacao/pais-v23",
   url: "https://jgscnjvsaekxzddyxjdh.supabase.co",
   key: "sb_publishable_9GeVoz4DSvMF2MDTxLsSCQ_F1Yqtd73",
 };

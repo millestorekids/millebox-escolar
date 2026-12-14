@@ -148,7 +148,7 @@ function status() {
         ? "Sem conexão — dados salvos localmente"
         : cloud || "Salvo neste aparelho") +
       (aiOnly
-        ? " • Preview sem sincronização"
+        ? " • Piloto V2.3 sem sincronização da loja"
         : box.pending
           ? " • Sincronização pendente"
           : "");
@@ -300,7 +300,7 @@ function settings() {
     : panel(
         aiOnly ? "Preview • Login e IA reais" : "Conta Supabase",
         (aiOnly
-          ? "<p>Use sua conta do MilleBox. Os arquivos enviados serão processados pela IA real. As cotações ficam somente neste navegador. Não use dados de clientes.</p>"
+          ? "<p>Use sua conta do MilleBox. As solicitações ficam no Supabase do piloto. A interpretação usa a IA real. As cotações ficam somente neste navegador. Não use dados de clientes.</p>"
           : "") +
           (session
             ? aiOnly

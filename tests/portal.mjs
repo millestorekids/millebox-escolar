@@ -17,11 +17,16 @@ for (const file of [
   "001_millebox_versions",
   "002_supplier_portal",
   "003_supplier_terms",
-  "004_parent_portal",
+
 ]) {
   await db.exec(fs.readFileSync("migrations/" + file + ".sql", "utf8"));
 }
 await db.exec(`insert into millebox_portal.managers values ('${a}');`);
+const pilot = name => db.exec(fs.readFileSync("piloto/"+name+".sql","utf8"));
+await pilot("00-conferir");
+await pilot("004-homologacao");
+await assert.rejects(pilot("004-homologacao"), /já instalado/);
+const codigo = (await pilot("01-codigo"))[0].rows[0].codigo_privado;
 const setUser = async (user) =>
   db.exec(
     user ? `set role authenticated; set app.uid='${user}'` : "set role anon",
@@ -132,11 +137,8 @@ for (let i = 0; i < 30; i++) await quote({ secret }).catch(() => {});
 await assert.rejects(quote({ secret }), /limit/);
 console.log("SQL OK");
 
-await db.exec(
-  `reset role;insert into millebox_portal.inbox(owner_id) values ('${a}')`,
-);
 const send = ({ person, file_type, encoded }) =>
-  one("select public.mb_submit_list($1,$2,$3) as answer", [
+  one("select public.piloto23_mb_submit_list($1,$2,$3) as answer", [
     JSON.stringify(person),
     file_type,
     encoded,
@@ -149,7 +151,7 @@ const manage = ({
   fingerprint = null,
   proposal = null,
 }) =>
-  one("select public.mb_manage_lists($1,$2,$3,$4,$5,$6) as answer", [
+  one("select public.piloto23_mb_manage_lists($1,$2,$3,$4,$5,$6) as answer", [
     action,
     lead,
     expected,
@@ -158,9 +160,9 @@ const manage = ({
     proposal ? JSON.stringify(proposal) : null,
   ]);
 const lookup = ({ secret }) =>
-  one("select public.mb_view_estimate($1) as answer", [secret]);
+  one("select public.piloto23_mb_view_estimate($1) as answer", [secret]);
 if (!process.argv.includes("--bridge")) {
-  const person = {
+  const person = { codigo,
     name: "Teste",
     whatsapp: "11999999999",
     email: "",
@@ -179,8 +181,9 @@ if (!process.argv.includes("--bridge")) {
     ),
   };
   await setUser();
+  assert.equal((await send({...data,person:{...person,codigo:"invalido"}})).error,"codigo");
   await assert.rejects(manage({ action: "list" }), { code: "42501" });
-  await assert.rejects(db.exec("select * from millebox_portal.leads"), {
+  await assert.rejects(db.exec("select * from millebox_portal.piloto23_leads"), {
     code: "42501",
   });
   assert.equal(
@@ -240,23 +243,29 @@ if (!process.argv.includes("--bridge")) {
   await manage({ action: "status", lead, expected: 6, next_status: 8 });
   await setUser();
   assert.equal((await lookup({ secret })).error, "invalid");
+  assert(!reports[0].contact.codigo);
+  await db.exec("reset role");
+  await pilot("02-encerrar");
+  await setUser();
+  await assert.rejects(send(data),{code:"42501"});
   console.log("Parents SQL OK");
 }
 
 if (process.argv.includes("--bridge")) {
+  console.log(codigo);
   for await (const line of readline.createInterface({ input: process.stdin })) {
     try {
       const { op, body } = JSON.parse(line);
-      const isAdmin = ["mb_admin_requests", "mb_manage_lists"].includes(op);
+      const isAdmin = ["mb_admin_requests", "piloto23_mb_manage_lists"].includes(op);
       await setUser(isAdmin ? a : null);
       console.log(
         JSON.stringify({
           data: await {
             mb_admin_requests: admin,
             mb_supplier_quote: quote,
-            mb_manage_lists: manage,
-            mb_submit_list: send,
-            mb_view_estimate: lookup,
+            piloto23_mb_manage_lists: manage,
+            piloto23_mb_submit_list: send,
+            piloto23_mb_view_estimate: lookup,
           }[op](body),
         }),
       );

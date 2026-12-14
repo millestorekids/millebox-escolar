@@ -42,6 +42,7 @@ async function req(path, opts = {}) {
     ![
       "/auth/v1/token?grant_type=password",
       "/functions/v1/quick-endpoint",
+      "/rest/v1/rpc/piloto23_mb_manage_lists",
     ].includes(path)
   )
     throw Error("Banco desativado no Preview");
