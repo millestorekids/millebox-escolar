@@ -150,6 +150,10 @@ document.addEventListener("click", async (e) => {
       case "skip":
       case "missing":
         return move(op, find(list().items, row.dataset.item));
+      case "smart":
+        return smartBudget();
+      case "proposal":
+        return proposal(find(s.deals, k));
       case "budget":
         return budget();
       case "stage": {

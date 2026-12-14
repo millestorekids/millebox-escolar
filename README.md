@@ -36,3 +36,15 @@ Consulte [configuração, testes, regras comerciais e rollback](docs/ESCOLHAS.md
 ## V2.4 em homologação
 
 [Banco de preços, cálculo de indicadores, roteiro e rollback](docs/BANCO-24.md). O módulo usa o histórico da conta e os custos das variações aprovadas. Não requer nova migração.
+
+## V2.5 em homologação — Orçamentos inteligentes
+
+Em **Orçamentos → Simular margem**, selecione uma lista com cotação completa e cliente cadastrado. O custo segue o cenário ativo do mapa e inclui as despesas configuradas. A venda de partida já incorpora o Financeiro. A meta inicial de 25% é editável e incide sobre a receita final. O percentual do Financeiro continua incidindo sobre os produtos.
+
+O mínimo é o custo dividido por (1 − meta), arredondado para cima em centavos. O desconto adicional sai do preço proposto. O botão de aplicar ajusta a proposta para preservar o mínimo depois do desconto. Abaixo dele o sistema bloqueia o novo rascunho. A proteção vale apenas para este fluxo. O resultado considera apenas custos informados.
+
+**Teste em Preview** com uma sessão limpa e o arquivo sintético [smart.json](tests/smart.json) em Configurações → Restaurar JSON. A restauração substitui os dados locais. Nunca use a amostra na operação. Confira custo de R$ 58,01 e venda de R$ 72,61. Com meta de 25% e desconto de R$ 2,00, aplique o mínimo. A proposta deve passar a R$ 79,35 e o total a R$ 77,35. Aumente o desconto em um centavo para testar o bloqueio. Volte a R$ 2,00, informe aluno e salve. Confira o resumo e o acompanhamento manual. Revise descrições antes de copiar. Nenhum envio é automático. O Portal dos Pais mantém seus preços próprios.
+
+O Preview padrão usa dados comerciais locais. Login e Gemini usam os serviços existentes. Execute `node preview.mjs` e `python tests/smart.py` com Chromium e Playwright para validar localmente sem chamadas externas.
+
+**Compatibilidade e reversão**. Sem SQL, novas permissões ou variáveis. O rascunho mantém os campos da V2.4 e acrescenta metadados opcionais em deals[].smart, em centavos e pontos-base. Para reverter, restaure o deployment da V2.4 (e9eeddd8) na Vercel e recarregue. Os valores de venda e custo continuam disponíveis. A interface antiga não exibe a simulação.
