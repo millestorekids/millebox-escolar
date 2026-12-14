@@ -513,3 +513,8 @@ td select {
     font-size: 13px;
   }
 }
+.quick .requestButton {
+  align-self: end;
+  margin: 0 0 4px;
+  padding: 6px;
+}

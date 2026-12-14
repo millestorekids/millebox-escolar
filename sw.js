@@ -13,6 +13,7 @@ const files = [
   "./data.js",
   "./quote.js",
   "./sales.js",
+  "./requests.js",
   "./start.js",
 ];
 if (buildQuery)

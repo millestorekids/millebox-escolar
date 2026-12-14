@@ -40,7 +40,7 @@ function quote() {
  <div id=meter>${meter()}</div>
  <div class=bar>${select("mode", "Visualização", choices(["Item por item", "Lista completa", "Pendentes", "Cotados", "Indisponíveis"]), pos.mode, "data-switch")}
  ${button("Comparar", "go:11", "soft")} ${button("Pausar", "pause", "soft")}</div>
- <label>Buscar item<input type=search id=itemSearch value="${esc(query)}" placeholder="Ex.: caderno"></label><div id=results>
+ <div class="grid"><label>Buscar item<input type=search id=itemSearch value="${esc(query)}" placeholder="Ex.: caderno"></label>${button("Solicitar por link", "requests", "soft requestButton")}</div><div id=results>
  ${!l.items.length ? button("Adicionar materiais", "items:" + l.id) : !a.length ? panel("Tudo em dia", "Nenhum item neste filtro.") : !query && pos.mode === "Item por item" ? card(current) : a.map(card).join("")}</div></div>`;
 }
 function card(i) {

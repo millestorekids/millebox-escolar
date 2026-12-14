@@ -7,6 +7,8 @@ document.addEventListener("click", async (e) => {
   const row = b.closest("[data-item]");
   try {
     switch (op) {
+      case "requests":
+        return openRequests();
       case "go":
         modal.close();
         return go(k);
