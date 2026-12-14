@@ -92,7 +92,26 @@ function validRow(row, owner) {
   validate(row.payload);
 }
 // Pausar se uma revisão remover uma coleção inteira ou respostas já salvas.
+function* photoLinks(data) {
+  for (const l of data.lists)
+    for (const i of l.items)
+      for (const obj of [i, ...(i.variants || [])]) {
+        if (obj.photos?.length || obj.pendingPhotos?.length)
+          yield { l, i, obj };
+      }
+}
+function losesPendingPhotos(before, after) {
+  for (const { l, i, obj } of photoLinks(before)) {
+    if (!obj.pendingPhotos?.length) continue;
+    const item = find(find(after.lists, l.id)?.items || [], i.id);
+    const dest = obj === i ? item : find(item?.variants || [], obj.id);
+    if (obj.pendingPhotos.some((id) => !dest?.photos?.includes(id)))
+      return true;
+  }
+  return false;
+}
 function losesQuotes(before, after) {
+  if (losesPendingPhotos(before, after)) return true;
   if (names.some((k) => before[k].length && !after[k].length)) return true;
   const lists = new Map(after.lists.map((l) => [l.id, l]));
   return before.lists.some((l) => {
@@ -322,6 +341,14 @@ async function sync() {
     box.lastSync = Date.now();
     cloud = box.pending ? "" : "Sincronizado com sucesso";
     if (!alreadyConfirmed) persist();
+    if (
+      !failed &&
+      !box.pending &&
+      !uploading &&
+      choicesOn() &&
+      allMedia().some((o) => o.pendingPhotos?.length)
+    )
+      void sendPhotos();
   } catch (e) {
     cloud = "Falha na sincronização";
     syncError = syncFailure(e);
@@ -488,6 +515,159 @@ function mergeQuotes(base, source) {
   }
   return { data: validate(data), changes, issues, count };
 }
+// Exclusivo para o conflito do próprio aparelho. JSON não carrega os blobs.
+async function reconcilePhotos(data, source) {
+  const pending = new Set(),
+    blocked = [],
+    added = [];
+  for (const { l, i, obj } of photoLinks(source)) {
+    const target = find(data.lists, l.id);
+    const item = find(target?.items || [], i.id);
+    const label = l.name + " · " + i.name + (obj === i ? "" : " · " + obj.name);
+    if (
+      !item ||
+      target.name !== l.name ||
+      target.school !== l.school ||
+      item.name !== i.name ||
+      item.qty !== i.qty
+    ) {
+      blocked.push(label);
+      continue;
+    }
+    let dest = obj === i ? item : find(item.variants || [], obj.id);
+    if (
+      !dest &&
+      !obj.request &&
+      (!obj.supplier || find(data.suppliers, obj.supplier)) &&
+      !(item.variants || []).some((v) => labelOption(v) === labelOption(obj))
+    ) {
+      dest = { ...structuredClone(obj), photos: [], pendingPhotos: [] };
+      (item.variants ??= []).push(dest);
+    }
+    if (
+      !dest ||
+      dest.name !== obj.name ||
+      (obj !== i &&
+        (labelOption(dest) !== labelOption(obj) ||
+          obj.supplier !== dest.supplier ||
+          obj.cost !== dest.cost))
+    ) {
+      blocked.push(label);
+      continue;
+    }
+    const photos = [
+      ...new Set([...(dest.photos || []), ...(obj.photos || [])]),
+    ];
+    if (
+      photos.length > 3 ||
+      (obj.pendingPhotos || []).some((id) => !obj.photos?.includes(id))
+    ) {
+      blocked.push(label);
+      continue;
+    }
+    const n = photos.length - (dest.photos?.length || 0);
+    if (n) added.push(label + " • +" + n);
+    dest.photos = photos;
+    dest.pendingPhotos = [
+      ...new Set([...(dest.pendingPhotos || []), ...(obj.pendingPhotos || [])]),
+    ];
+    for (const id of obj.pendingPhotos || []) pending.add(id);
+  }
+  for (const id of pending) {
+    const blob = await fileStore(photoKey(id));
+    if (!blob?.size)
+      blocked.push("Foto pendente sem arquivo local. Preserve o aparelho.");
+  }
+  validate(data);
+  return { pending: pending.size, blocked, added };
+}
+// Na primeira sincronização, cadastros criados separadamente podem ter UUIDs diferentes.
+// Só propor a correspondência se houver uma única lista e loja e um pareamento inequívoco.
+function firstQuoteMatch(base, local) {
+  if (
+    [base, local].some((d) => d.lists.length !== 1 || d.suppliers.length !== 1)
+  )
+    return null;
+  const [l] = local.lists,
+    [r] = base.lists,
+    [p] = local.suppliers,
+    [q] = base.suppliers;
+  const changed =
+    l.id !== r.id || p.id !== q.id || l.items.some((i) => !find(r.items, i.id));
+  if (!changed) return null;
+  const reject = { blocked: true };
+  const same = (a, b, keys) =>
+    keys.every((k) => (a?.[k] ?? "") === (b?.[k] ?? ""));
+  if (
+    !same(l, r, ["name", "grade", "group", "year"]) ||
+    !!l.archived !== !!r.archived ||
+    !same(p, q, ["name", "cnpj", "city"]) ||
+    l.items.length !== r.items.length ||
+    l.leadId ||
+    r.leadId ||
+    l.portalQuotes?.length ||
+    r.portalQuotes?.length
+  )
+    return reject;
+  if (l.school !== r.school) {
+    const a = find(local.schools, l.school),
+      b = find(base.schools, r.school);
+    if (!a || !b || !same(a, b, ["name", "city"])) return reject;
+  }
+  const source = structuredClone(local),
+    list = source.lists[0],
+    map = new Map(),
+    used = new Set();
+  const fields = ["name", "qty", ...Object.keys(itemFields)];
+  for (const i of list.items) {
+    const exact = find(r.items, i.id);
+    const matches = exact ? [exact] : r.items.filter((j) => same(i, j, fields));
+    if (
+      matches.length !== 1 ||
+      !same(i, matches[0], fields) ||
+      used.has(matches[0].id)
+    )
+      return reject;
+    const id = matches[0].id;
+    used.add(id);
+    map.set(i.id, id);
+    i.id = id;
+    for (const values of [i.prices, i.entries]) {
+      if (!values) continue;
+      if (Object.keys(values).some((k) => k !== p.id)) return reject;
+      if (p.id !== q.id && Object.hasOwn(values, p.id)) {
+        values[q.id] = values[p.id];
+        delete values[p.id];
+      }
+    }
+    for (const v of i.variants || []) {
+      if (v.request || (v.supplier && v.supplier !== p.id)) return reject;
+      if (v.supplier === p.id) v.supplier = q.id;
+    }
+  }
+  list.id = r.id;
+  list.school = r.school;
+  source.suppliers[0].id = q.id;
+  for (const h of source.history) {
+    if (h.listId !== l.id || h.store !== p.id || !map.has(h.item)) continue;
+    h.listId = r.id;
+    h.store = q.id;
+    h.item = map.get(h.item);
+  }
+  const pos = source.positions[l.id + ":" + p.id];
+  if (pos) {
+    if (pos.item) pos.item = map.get(pos.item);
+    source.positions[r.id + ":" + q.id] = pos;
+  }
+  return {
+    source,
+    description: [
+      r.name,
+      q.name,
+      r.items.length + " materiais conferidos",
+    ].join(" · "),
+  };
+}
 async function compareSync() {
   const token = box.token,
     remote = conflict,
@@ -499,7 +679,7 @@ async function compareSync() {
   try {
     const input = file ? JSON.parse(await file.text()) : s;
     if (input.version !== 2) throw Error();
-    const source = validate(input);
+    let source = validate(input);
     if (remote && file) {
       $("quoteBackup").value = "";
       return notify(
@@ -507,20 +687,45 @@ async function compareSync() {
       );
     }
     const base = remote ? validate(remote.payload) : s;
+    const match =
+      remote && box.revision === 0 ? firstQuoteMatch(base, source) : null;
+    if (match?.blocked) {
+      edit(
+        "Recuperação pausada",
+        "<p>Os cadastros têm identificadores diferentes e não foi possível vincular todos os materiais com segurança. Preserve o celular e os arquivos.</p>",
+        () => {},
+        "Fechar",
+      );
+      return;
+    }
+    if (match) source = match.source;
     const { data, changes, issues, count } = mergeQuotes(base, source);
+    const media = remote
+      ? await reconcilePhotos(data, source)
+      : { pending: 0, blocked: [], added: [] };
+    if (token !== box.token || remote !== conflict || !session)
+      return notify("Reabra a comparação.");
+    const blocked =
+      media.blocked.length > 0 ||
+      losesPendingPhotos(match ? source : s, data) ||
+      (remote && box.revision === 0 && issues.length > 0);
+    const apply = !blocked && (count || media.pending || media.added.length);
     const remaining = mergeQuotes(source, base).changes;
     const list = (a) => a.map((i) => "<li>" + esc(i) + "</li>").join("");
     edit(
       "Comparar cotações",
       `<p>Origem • ${file ? "backup JSON" : "este aparelho"}</p>${quoteSummary(source)}
  <p>Base preservada • ${remote ? "nuvem, revisão " + remote.revision : "este aparelho"}</p>${quoteSummary(base)}
+ ${match ? `<p>Cadastros com identificadores diferentes. ${esc(match.description)}</p>${apply ? '<label><input type="checkbox" id="sameSchoolQuote" required> Confirmo que a lista e o fornecedor são os mesmos nos dois aparelhos</label>' : ""}` : ""}
  <p>${count} respostas ausentes · ${issues.length} para revisar</p>
+ ${remote ? `<p>${media.pending} foto(s) pendente(s) no aparelho. ${blocked ? "Recuperação bloqueada. Confira os vínculos e os arquivos." : "Fotos compatíveis serão preservadas."}</p><ul>${list(media.blocked)}${list(media.added)}</ul>` : ""}
  <details open><summary>Conferir diferenças</summary><ul>${list(issues)}${list(changes)}</ul></details>
  <details><summary>Somente na base • ${remaining.length}</summary><ul>${list(remaining)}</ul></details>
- <p>Somente as respostas ausentes e seus vínculos serão adicionados à base. Em conflito, os demais dados locais ficarão na cópia de segurança. Confira os cadastros antes de prosseguir.</p>
+ <p>Serão adicionadas as respostas ausentes e, no conflito deste aparelho, as fotos compatíveis e suas variações vinculadas. Em conflito, os demais dados locais ficarão na cópia de segurança. Confira os cadastros antes de prosseguir.</p>
  ${button("Baixar local", "backup", "soft")}${remote ? button("Baixar nuvem", "remote", "soft") : ""}`,
       () => {
-        if (!count) return;
+        if (!apply) return;
+        if (match && !$("sameSchoolQuote")?.checked) return false;
         if (
           token !== box.token ||
           remote !== conflict ||
@@ -533,9 +738,7 @@ async function compareSync() {
           return false;
         }
         if (
-          !confirm(
-            "Adicionar somente os preços ausentes e manter a base indicada?",
-          )
+          !confirm("Adicionar os dados indicados e preservar a base escolhida?")
         )
           return false;
         localCopy(s);
@@ -547,7 +750,7 @@ async function compareSync() {
         save("Recuperação de " + count + " respostas de cotação");
         page = 10;
       },
-      count ? "Adicionar ausentes" : "Fechar",
+      apply ? "Adicionar ausentes" : "Fechar",
     );
   } catch {
     notify("Não foi possível validar os dados. Preserve os backups.");

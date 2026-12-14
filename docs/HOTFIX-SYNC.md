@@ -66,3 +66,15 @@ A operação normal não depende de exportação ou restauração de JSON. A mes
 A seleção de lista, fornecedor e visualização é preservada no aparelho e não gera uma gravação comercial por si só. Se um dispositivo antigo publicou uma revisão enquanto o celular estava offline, o sistema pode consultar a revisão de origem. Se só mudou a navegação em um dos lados, a versão com alterações comerciais pode avançar sem escolher um arquivo. Se os dois lados alteraram dados comerciais, a comparação direta entre o aparelho e a nuvem continua disponível em Configurações, sem arquivo. Não use o Preview para acessar dados locais do domínio de produção.
 
 O teste tests/sync.py mantém o notebook em Lista completa, com foco automático no preço e progresso inicial de 0%. Simula uma revisão por navegação na versão anterior, 11 respostas offline no celular, perda da resposta do servidor e retorno ao notebook. Confere percentual, valor do primeiro item e preservação do modo de visualização.
+
+## Conflito com fotos pendentes
+
+Na versão com proteção de fotos, procure **Comparar cotações e fotos** em Configurações no dispositivo original. Não selecione arquivo. Confirme antes a revisão, a loja, os preços e os vínculos das fotos. O backup JSON não contém os arquivos do IndexedDB. Não limpe os dados do site nem desinstale o aplicativo. Se o cabeçalho antigo ainda estiver presente, recarregue pela mesma origem, perfil e aplicativo, sem abrir uma segunda aba de edição.
+
+O comparador verifica os arquivos pendentes no IndexedDB da conta e une referências por identificador de lista, item e variação. Preserva as fotos da nuvem. Incompatibilidade de material, variação, arquivo ausente ou mais de três fotos no mesmo produto bloqueia a operação. Confira também outros dados locais antes de autorizar a mesclagem, pois a base continua sendo a nuvem. Em caso de dúvida, cancele.
+
+Depois da confirmação da revisão, o aparelho original tenta enviar os arquivos ao Storage e registrar as prévias. Aguarde o contador de fotos pendentes desaparecer e a confirmação de sincronização mais recente. No segundo aparelho confira os valores e abra as fotos de materiais e variações. A simulação de tests/choices.py usa IndexedDB no Chromium, PostgreSQL descartável, HTTP e Storage simulados. Não comprova o estado dos arquivos reais.
+
+### Aparelho em revisão 0
+
+Revisão 0 indica que não há revisão-base confirmada no aparelho. Quantidades iguais de listas e fornecedores não garantem que os identificadores coincidam. Se os dois lados têm só uma lista e um fornecedor, a comparação permite reconhecer identificadores diferentes com confirmação explícita. A correspondência exige cadastro compatível e vínculo único por material, considerando descrição, quantidade e especificações. Não há aproximação por semelhança de nomes. O sistema usa os identificadores da nuvem e mantém a cópia local anterior. Uma diferença ambígua ou um arquivo pendente que não possa ser recuperado interrompe a operação. Antes de aceitar, confira o fornecedor, a lista, os preços, as fotos e outros dados locais, que não são todos mesclados.
