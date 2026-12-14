@@ -48,6 +48,7 @@ const assets = [
   "api.js",
   "app.js",
   "payments.js",
+  "logistics.js",
   "data.js",
   "quote.js",
   "sales.js",

@@ -774,6 +774,7 @@ fieldset[data-option] {
 #proposalText {
   width: 100%;
 }
+#packing .buyRow,
 #buyOrders .buyRow {
   display: flex;
   align-items: center;
@@ -782,6 +783,7 @@ fieldset[data-option] {
   border-bottom: 1px solid #d9e6ed;
   cursor: pointer;
 }
+#packing input,
 #buyOrders input {
   width: 20px;
   height: 20px;

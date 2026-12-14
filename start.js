@@ -160,6 +160,8 @@ document.addEventListener("click", async (e) => {
         return budget();
       case "receipt":
         return receiptDialog(find(s.deals, k));
+      case "dispatch":
+        return dispatchDialog(find(s.deals, k));
       case "stage": {
         const d = find(s.deals, k);
         return edit(
@@ -173,6 +175,18 @@ document.addEventListener("click", async (e) => {
               "min=0 step=0.01 required",
             ),
           (v) => {
+            if (d.dispatch && d.state !== v.state) {
+              if (
+                ["Aguardando entrega", "Entregue"].includes(v.state) &&
+                !packed(d)
+              ) {
+                notify(
+                  "Confira todos os materiais em Logística antes da entrega.",
+                );
+                return false;
+              }
+              d.dispatch.completed = v.state === "Entregue" ? Date.now() : null;
+            }
             d.state = v.state;
             d.actual = cents(v.actual);
             page = stage(d) < 2 ? 6 : 7;
