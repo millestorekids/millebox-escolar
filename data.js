@@ -216,6 +216,10 @@ function backup(data = s) {
 }
 function restore(data, remote) {
   const next = validate(data);
+  if (losesPendingPhotos(s, next))
+    return notify(
+      "Há fotos pendentes neste aparelho. Compare as cotações antes de substituir os dados.",
+    );
   if (
     busy ||
     failed ||
@@ -267,7 +271,7 @@ function showConflict() {
   $("conflict").innerHTML = conflict
     ? panel(
         "Versões diferentes",
-        `<p>A sincronização e as exclusões estão pausadas. Baixe as duas cópias antes de escolher. Depois, repita a exclusão.</p><p>Neste aparelho • revisão ${box.revision} · ${s.suppliers.length} fornecedores · ${s.lists.length} listas<br>Nuvem • revisão ${conflict.revision} · ${esc(conflict.payload.suppliers?.length ?? "—")} fornecedores · ${esc(conflict.payload.lists?.length ?? "—")} listas</p> ${button("Baixar local", "backup")} ${button("Baixar nuvem", "remote")} ${button("Abrir nuvem", "pull")} ${button("Manter local", "keep")}`,
+        `<p>Sincronização pausada. Compare as cotações neste aparelho sem selecionar arquivo. O backup JSON não contém as imagens. Mantenha o aplicativo instalado e preserve os dados locais.</p><p>Neste aparelho • revisão ${box.revision} · ${s.suppliers.length} fornecedores · ${s.lists.length} listas<br>Nuvem • revisão ${conflict.revision} · ${esc(conflict.payload.suppliers?.length ?? "—")} fornecedores · ${esc(conflict.payload.lists?.length ?? "—")} listas</p> ${button("Baixar local", "backup")} ${button("Baixar nuvem", "remote")} ${allMedia().some((o) => o.pendingPhotos?.length) ? button("Comparar cotações e fotos", "compareSync") : button("Abrir nuvem", "pull") + button("Manter local", "keep")}`,
       )
     : "";
 }
