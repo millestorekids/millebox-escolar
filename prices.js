@@ -130,7 +130,7 @@ function comparisonStores() {
 function receiveQuotes(rows) {
   let count = 0;
   for (const r of rows) {
-    if (!r.answer) continue;
+    if (!r.answer || s.removedRequests?.includes(r.id)) continue;
     const l = find(s.lists, r.list_id),
       p = find(s.suppliers, r.supplier_id);
     if (!l || !p) continue;
@@ -226,3 +226,172 @@ async function pollQuotes() {
 setInterval(pollQuotes, 60000);
 addEventListener("online", pollQuotes);
 document.addEventListener("visibilitychange", pollQuotes);
+
+// A exclusão afeta a revisão atual. Orçamentos e pedidos têm cópias próprias.
+function eraseColumn(l, id) {
+  for (const i of l.items) {
+    delete i.prices[id];
+    if (i.entries) delete i.entries[id];
+    if (i.winner === id) delete i.winner;
+  }
+  delete s.positions[l.id + ":" + id];
+}
+function commitRemoval(change, message) {
+  if (failed || conflict || localStorage.getItem(key) !== raw) {
+    notify("Confira a sincronização e recarregue antes de excluir.");
+    return false;
+  }
+  const previous = box;
+  const copyKey = key + ":copia:" + Date.now();
+  try {
+    const next = structuredClone(s);
+    change(next);
+    validate(next);
+    localStorage.setItem(copyKey, JSON.stringify(s));
+    box = { ...previous, data: next };
+    s = next;
+    save(message);
+    if (!failed) return true;
+  } catch {}
+  box = previous;
+  s = previous.data;
+  notify("Exclusão cancelada. Confira o espaço para a cópia de segurança.");
+  return false;
+}
+function confirmRemoval(title, body, callback) {
+  edit(
+    title,
+    body +
+      '<p>Listas, materiais, orçamentos e pedidos serão preservados. Uma cópia anterior ficará em Configurações neste aparelho.</p><label><input style="width:auto;min-height:18px" type=checkbox required> Confirmo a exclusão</label>',
+    callback,
+    title,
+  );
+  $("form").querySelector("footer button:last-child").className = "danger";
+}
+function removeQuote(l, p) {
+  const manual =
+    l.items.some((i) => answered(i, p) || i.entries?.[p.id]) ||
+    s.history.some((h) => h.listId === l.id && h.store === p.id && !h.request);
+  const choices = (l.portalQuotes || [])
+    .filter((q) => q.sourceId === p.id)
+    .map((q) => ({
+      id: q.id,
+      name:
+        "Portal • " +
+        date(q.time) +
+        " • " +
+        l.items.filter((i) => answered(i, q)).length +
+        " itens • " +
+        q.id.slice(-6),
+    }));
+  if (manual)
+    choices.push({ id: "local", name: "Presencial e preços reaproveitados" });
+  if (!choices.length)
+    return notify("Nenhuma cotação deste fornecedor nesta lista.");
+  const token = box.token;
+  confirmRemoval(
+    "Excluir cotação",
+    `<p><strong>${esc(p.name)}</strong> · ${esc(l.name)}</p>
+  ${select("column", "Cotação a excluir", choices.length > 1 ? [{ id: "", name: "Selecione a cotação" }, ...choices] : choices, choices.length > 1 ? "" : choices[0].id, "required")}
+  <p>Somente a cotação selecionada sairá do mapa e do histórico de preços. O fornecedor continuará cadastrado.</p>`,
+    ({ column }) => {
+      if (token !== box.token || !find(choices, column)) {
+        notify("Os dados mudaram. Reabra a exclusão.");
+        return false;
+      }
+      return commitRemoval((next) => {
+        const target = find(next.lists, l.id);
+        if (column === "local") {
+          eraseColumn(target, p.id);
+          next.history = next.history.filter(
+            (h) => h.store !== p.id || h.request || h.listId !== l.id,
+          );
+        } else {
+          const request = column.slice("portal_".length);
+          (next.removedRequests ??= []).push(request);
+          target.portalQuotes = target.portalQuotes.filter(
+            (q) => q.id !== column,
+          );
+          eraseColumn(target, column);
+          next.history = next.history.filter((h) => h.request !== request);
+        }
+      }, "Cotação excluída");
+    },
+  );
+}
+function removeSupplier(p) {
+  const token = box.token;
+  const affected = s.lists.filter(
+    (l) =>
+      l.portalQuotes?.some((q) => q.sourceId === p.id) ||
+      l.items.some((i) => answered(i, p) || i.entries?.[p.id]),
+  );
+  confirmRemoval(
+    "Excluir fornecedor",
+    `<p><strong>${esc(p.name)}</strong></p>
+  <p>O cadastro e todas as cotações deste fornecedor serão removidos, inclusive das listas arquivadas. O histórico de preços dele também será removido.</p>
+  <p>Listas com cotações (${affected.length}) · ${affected.map((l) => esc(l.name)).join(", ") || "Nenhuma"}</p>
+  <p id=linkCheck role=status></p>`,
+    async () => {
+      const check = $("linkCheck");
+      if (window.milleboxTest?.portalEnabled && (box.owner || session)) {
+        if (!session || !navigator.onLine) {
+          check.textContent =
+            "Entre na conta e conecte-se para conferir links pendentes.";
+          return false;
+        }
+        check.textContent = "Conferindo links em aberto…";
+        try {
+          for (const l of s.lists) {
+            if (!modal.open || !check.isConnected) return false;
+            const rows = await req("/rest/v1/rpc/mb_admin_requests", {
+              method: "POST",
+              body: JSON.stringify({
+                action: "list",
+                school_list: l.id,
+                supplier: p.id,
+              }),
+            });
+            if (
+              rows.some(
+                (r) =>
+                  !r.answer &&
+                  !r.revoked_at &&
+                  Date.parse(r.expires_at) > Date.now(),
+              )
+            ) {
+              check.textContent =
+                "Há link ativo em " +
+                l.name +
+                ". Cancele em Cotações → Solicitar por link ou aguarde o vencimento.";
+              return false;
+            }
+          }
+        } catch {
+          check.textContent =
+            "Não foi possível verificar os links. Tente novamente.";
+          return false;
+        }
+      }
+      if (!modal.open || !check.isConnected) return false;
+      if (token !== box.token) {
+        check.textContent = "Os dados mudaram. Reabra a exclusão.";
+        return false;
+      }
+      return commitRemoval((next) => {
+        for (const l of next.lists) {
+          eraseColumn(l, p.id);
+          for (const q of l.portalQuotes || [])
+            if (q.sourceId === p.id) eraseColumn(l, q.id);
+          if (l.portalQuotes)
+            l.portalQuotes = l.portalQuotes.filter((q) => q.sourceId !== p.id);
+        }
+        next.history = next.history.filter((h) => h.store !== p.id);
+        next.suppliers = next.suppliers.filter((x) => x.id !== p.id);
+        if (next.current === p.id)
+          next.current =
+            next.suppliers.find((x) => x.state !== "Inativo")?.id || "";
+      }, "Fornecedor excluído");
+    },
+  );
+}

@@ -31,7 +31,8 @@ function stats() {
     stores()
       .filter(
         (p) =>
-          s.positions[l.id + ":" + p.id] || l.items.some((i) => answered(i, p)),
+          s.positions[l.id + ":" + p.id]?.item ||
+          l.items.some((i) => answered(i, p)),
       )
       .map((p) => progress(l, p)),
   );
