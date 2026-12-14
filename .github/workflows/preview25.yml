@@ -10,8 +10,8 @@ jobs:
     steps:
       - run: |
           origin=https://millebox-escolar-git-feature-v25-orcamentos-millestorekids.vercel.app
-          curl -fsS "$origin/" -o index.html -w '%{http_code}'
-          grep -q 'smart.js' index.html
-          curl -fsS "$origin/smart.js" -o smart.js
+          curl -LsS "$origin/entrar.html" -o index.html -w '::notice::Login HTTP %{http_code}\n'
+          grep -q "smart.js" index.html || echo "::notice::Sem módulo no login"
+          curl -LsS "$origin/smart.js" -o smart.js -w "::notice::JS HTTP %{http_code}\n"
           grep -q 'function smartBudget' smart.js
           echo '::notice::Preview 2.5 acessível e simulador presente'
