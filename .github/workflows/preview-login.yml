@@ -1,0 +1,33 @@
+name: Conferir login publicado
+on:
+  push:
+    branches: [feature/millebox-v2]
+permissions: {}
+jobs:
+  login:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Conferir formulário visível no Chrome sem enviar credenciais
+        run: |
+          npm install --ignore-scripts --no-audit --no-fund playwright-core@1.56.1
+          node --input-type=module <<'JS'
+          import { chromium } from 'playwright-core';
+          const browser = await chromium.launch({ channel: 'chrome' });
+          try {
+            const url = 'https://millebox-escolar-git-feature-millebox-v2-millestorekids.vercel.app/entrar.html';
+            const page = await browser.newPage({viewport:{width:390,height:844}});
+            for(let attempt=0; attempt<12; attempt++){
+              const response=await page.goto(url,{waitUntil:'domcontentloaded'});
+              if(response.ok() && page.url()===url && await page.locator('#login').isVisible()) break;
+              console.log('HTTP',response.status(),new URL(page.url()).hostname);
+              await page.waitForTimeout(8000);
+            }
+            if(page.url()!==url || !await page.evaluate(()=>aiOnly && publishable.startsWith('sb_publishable_'))) throw Error('Preview incorreto');
+            for(const selector of ['#login input[type=email]','#login input[type=password]','#login button']){
+              const field=page.locator(selector);
+              if(!await field.isVisible() || !await field.isEnabled() || !await field.evaluate(e=>e.getBoundingClientRect().bottom<=innerHeight)) throw Error(selector);
+            }
+            if(await page.locator('#login button').innerText()!=='Entrar') throw Error('Entrar');
+          } finally {await browser.close()}
+          JS
