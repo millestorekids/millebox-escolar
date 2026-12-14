@@ -236,11 +236,24 @@ function eraseColumn(l, id) {
   }
   delete s.positions[l.id + ":" + id];
 }
-function commitRemoval(change, message) {
-  if (failed || conflict || localStorage.getItem(key) !== raw) {
-    notify("Confira a sincronização e recarregue antes de excluir.");
-    return false;
+function removalBlocked() {
+  if (failed || localStorage.getItem(key) !== raw || conflict) {
+    modal.close();
+    go(10);
+    if (failed || localStorage.getItem(key) !== raw) {
+      notify(
+        "Baixe o backup local antes de recarregar. Outra aba alterou os dados ou faltou espaço.",
+      );
+    } else {
+      $("conflict").scrollIntoView({ block: "center" });
+      notify("Resolva as versões diferentes e repita a exclusão.");
+    }
+    return true;
   }
+  return false;
+}
+function commitRemoval(change, message) {
+  if (removalBlocked()) return false;
   const previous = box;
   const copyKey = key + ":copia:" + Date.now();
   try {
@@ -269,6 +282,7 @@ function confirmRemoval(title, body, callback) {
   $("form").querySelector("footer button:last-child").className = "danger";
 }
 function removeQuote(l, p) {
+  if (removalBlocked()) return;
   const manual =
     l.items.some((i) => answered(i, p) || i.entries?.[p.id]) ||
     s.history.some((h) => h.listId === l.id && h.store === p.id && !h.request);
@@ -320,6 +334,7 @@ function removeQuote(l, p) {
   );
 }
 function removeSupplier(p) {
+  if (removalBlocked()) return;
   const token = box.token;
   const affected = s.lists.filter(
     (l) =>
@@ -333,6 +348,7 @@ function removeSupplier(p) {
   <p>Listas com cotações (${affected.length}) · ${affected.map((l) => esc(l.name)).join(", ") || "Nenhuma"}</p>
   <p id=linkCheck role=status></p>`,
     async () => {
+      if (removalBlocked()) return false;
       const check = $("linkCheck");
       if (window.milleboxTest?.portalEnabled && (box.owner || session)) {
         if (!session || !navigator.onLine) {
@@ -374,6 +390,7 @@ function removeSupplier(p) {
         }
       }
       if (!modal.open || !check.isConnected) return false;
+      check.textContent = "";
       if (token !== box.token) {
         check.textContent = "Os dados mudaram. Reabra a exclusão.";
         return false;

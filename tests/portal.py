@@ -41,7 +41,7 @@ with subprocess.Popen(['node', 'tests/portal.mjs', '--bridge'], stdin=subprocess
         (name,n)=>({id:uid(),qty:n+1,name,prices:n===0?{a:9,b:5}:{}}))}
       s.lists.push(l);s.suppliers.push({id:'a',name:'Loja A'},{id:'b',name:'Loja B'})
       s.current='a';s.selected=l.id;save()
-      session={user:{id:'mock'},access_token:'mock'};go(2)
+      session={user:{id:'mock'},access_token:'mock'};document.body.classList.remove('locked');$('gate').replaceChildren();go(2)
     }""")
     admin.click('[data-act=requests]')
     admin.wait_for_function("document.querySelector('#requestStatus').textContent===''")
@@ -130,7 +130,7 @@ with subprocess.Popen(['node', 'tests/portal.mjs', '--bridge'], stdin=subprocess
     assert admin.evaluate("s.suppliers[0].id==='a' && !s.history.length && !list().portalQuotes.length && !Object.keys(list().items[0].prices).length")
     assert admin.evaluate("s.lists[1].items[0].prices.a===3 && !s.lists[1].items[0].winner && !('b' in s.lists[1].items[0].prices) && s.deals[0].sale===150")
     admin.reload()
-    admin.evaluate("session={user:{id:'mock'},access_token:'mock'};go(2);pollQuotes()")
+    admin.evaluate("session={user:{id:'mock'},access_token:'mock'};document.body.classList.remove('locked');$('gate').replaceChildren();go(2);pollQuotes()")
     assert admin.evaluate("!list().portalQuotes.length && !s.history.length && Object.keys(localStorage).some(k=>k.includes(':copia:'))")
     admin.click('[data-act=requests]')
     admin.wait_for_function("document.querySelector('#requestStatus').textContent===''")

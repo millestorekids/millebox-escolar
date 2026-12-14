@@ -59,7 +59,7 @@ with subprocess.Popen(['node', 'tests/portal.mjs', '--bridge'], stdin=subprocess
     assert calls==['mb_submit_list']
     admin=new_page(390)
     admin.goto(origin)
-    admin.evaluate("""session={user:{id:'mock'},access_token:'mock'};s.suppliers=[{id:'a',name:'Loja privada'}];go(12)""")
+    admin.evaluate("""session={user:{id:'mock'},access_token:'mock'};document.body.classList.remove('locked');$('gate').replaceChildren();s.suppliers=[{id:'a',name:'Loja privada'}];go(12)""")
     def click(action):
         admin.locator('[data-act^="family:'+action+':"]').first.click()
     click('ai')

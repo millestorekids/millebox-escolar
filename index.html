@@ -8,10 +8,52 @@
   <title>MilleBox Escolar</title
   ><link rel="stylesheet" href="./style.css" />
   <body>
+    <div id="gate"></div>
+    <template id="access">
+      <form id="login" method="post">
+        <div class="brand">
+          <img src="./icone.svg" alt="" />MilleBox Escolar
+        </div>
+        <h1>Acesso ao painel</h1>
+        <div id="loginMessage" role="alert"></div>
+        <label
+          >E-mail<input
+            name="email"
+            type="email"
+            autocomplete="username"
+            required
+        /></label>
+        <label
+          >Senha<input
+            name="password"
+            type="password"
+            autocomplete="current-password"
+            required
+        /></label>
+        <label class="choice"
+          ><input type="checkbox" name="remember" />Manter conectado neste
+          aparelho</label
+        >
+        <label class="choice"
+          ><input type="checkbox" name="recall" />Lembrar meu e-mail</label
+        >
+        <small
+          >Para lembrar a senha, aceite a opção de salvar do navegador. Use
+          apenas em um aparelho pessoal.</small
+        >
+        <button type="submit">Entrar</button>
+      </form>
+    </template>
     <aside id="nav"></aside>
     <main>
       <header>
         <strong id="heading"></strong><small id="status" role="status"></small>
+        <button
+          hidden
+          id="avatar"
+          data-act="profile"
+          aria-label="Meu perfil"
+        ></button>
       </header>
       <div id="view"></div>
     </main>
@@ -26,6 +68,7 @@
     <script src="prices.js"></script>
     <script src="requests.js"></script>
     <script src="parents.js"></script>
+    <script src="account.js"></script>
     <script src="start.js"></script>
   </body>
 </html>

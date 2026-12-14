@@ -181,15 +181,12 @@ document.addEventListener("click", async (e) => {
         return backup();
       case "copy":
         return restore(JSON.parse(localStorage.getItem(key + ":copia:" + k)));
+      case "profile":
+        return profile();
+      case "password":
+        return passwordDialog();
       case "logout":
-        if (busy) return notify("Aguarde a sincronização.");
-        leads = [];
-        leadFilter = "";
-        session = null;
-        conflict = null;
-        cloud = "";
-        clearTimeout(timer);
-        break;
+        return logout();
       case "sync":
         return sync();
       case "remote":
@@ -289,8 +286,7 @@ document.addEventListener("keydown", (e) => {
   }
 });
 if (!raw) persist();
-if (document.body.dataset.login) page = 10;
-render();
+boot();
 if ("serviceWorker" in navigator)
   navigator.serviceWorker
     .register("./sw.js", { updateViaCache: "none" })

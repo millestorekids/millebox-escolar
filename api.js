@@ -1,5 +1,7 @@
 const URLBASE = window.milleboxTest?.url || "";
-const aiOnly = window.milleboxTest?.syncEnabled !== true && URLBASE === "https://jgscnjvsaekxzddyxjdh.supabase.co";
+const aiOnly =
+  window.milleboxTest?.syncEnabled !== true &&
+  URLBASE === "https://jgscnjvsaekxzddyxjdh.supabase.co";
 let session = null,
   timer = null,
   busy = false;
@@ -29,10 +31,14 @@ async function refresh() {
         headers: { apikey: publishable, "Content-Type": "application/json" },
         body: JSON.stringify({ refresh_token: session.refresh_token }),
       });
-      if (!r.ok) throw Error("Sessão expirada — entre novamente");
+      if (!r.ok) {
+        if (session && [400, 401, 403].includes(r.status)) lockAccount();
+        throw Error("Sessão expirada — entre novamente");
+      }
       let result = await r.json();
       if (!session || result.user.id !== session.user.id) throw Error();
       session = result;
+      rememberSession();
     })().finally(() => (refreshing = null));
   await refreshing;
 }
@@ -42,6 +48,7 @@ async function req(path, opts = {}) {
     ![
       "/auth/v1/token?grant_type=password",
       "/functions/v1/quick-endpoint",
+      "/auth/v1/user",
     ].includes(path)
   )
     throw Error("Banco desativado no Preview");
@@ -52,6 +59,8 @@ async function req(path, opts = {}) {
     ...opts,
     headers: { ...headers(), ...opts.headers },
   });
+  if (r.status === 401 && session && path === "/auth/v1/user" && !opts.method)
+    lockAccount();
   if (!r.ok) throw Error("HTTP " + r.status);
   return r.status === 204 ? null : r.json();
 }

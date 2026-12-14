@@ -104,6 +104,7 @@ function go(n) {
   render();
 }
 function render() {
+  if (!session) return;
   $("heading").textContent = pages[page];
   $("nav").innerHTML =
     `<div class=logo><b>✦</b> MilleBox <em>Escolar</em></div>` +
@@ -130,7 +131,6 @@ function render() {
   ][page]();
   if (page === 10) {
     showConflict();
-    if ($("login")) $("login").onsubmit = login;
   }
   if (page === 12) refreshParents();
   if (page === 2) focusPrice();
