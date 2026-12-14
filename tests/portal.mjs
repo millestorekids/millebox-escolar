@@ -13,7 +13,11 @@ create schema auth;create table auth.users(id uuid primary key);
 insert into auth.users values ('${a}'),('${b}');
 create function auth.uid() returns uuid language sql as $$select current_setting('app.uid')::uuid$$;
 grant usage on schema auth to authenticated;`);
-for (const file of ["001_millebox_versions", "002_supplier_portal"]) {
+for (const file of [
+  "001_millebox_versions",
+  "002_supplier_portal",
+  "003_supplier_terms",
+]) {
   await db.exec(fs.readFileSync("migrations/" + file + ".sql", "utf8"));
 }
 await db.exec(`insert into millebox_portal.managers values ('${a}');`);
@@ -30,9 +34,11 @@ async function admin({
   fingerprint = null,
   materials = null,
   days = 7,
+  shop_name = null,
+  list_label = null,
 }) {
   return one(
-    "select public.mb_admin_requests($1,$2,$3,$4,$5,$6,$7) as answer",
+    "select public.mb_admin_requests($1,$2,$3,$4,$5,$6,$7,$8,$9) as answer",
     [
       action,
       school_list,
@@ -41,14 +47,21 @@ async function admin({
       fingerprint,
       materials ? JSON.stringify(materials) : null,
       days,
+      shop_name,
+      list_label,
     ],
   );
 }
-const quote = ({ secret, offers }) =>
-  one("select public.mb_supplier_quote($1,$2) as answer", [
+const quote = ({ secret, offers, conditions, started = false }) =>
+  one("select public.mb_supplier_quote($1,$2,$3,$4) as answer", [
     secret,
     offers ? JSON.stringify(offers) : null,
-  ]);
+    conditions ? JSON.stringify(conditions) : null,
+    started,
+  ]).then((data) => {
+    if (data.error) throw Error(data.error);
+    return data;
+  });
 const secret = crypto.randomBytes(32).toString("hex");
 const materials = [{ id: "i", name: "Caneta", qty: 2, detail: "Azul" }];
 const issue = {
@@ -114,6 +127,8 @@ for (const way of ["expiry", "revoke"]) {
   await assert.rejects(quote({ secret }));
   await assert.rejects(quote({ secret, offers }));
 }
+for(let i=0;i<30;i++)await quote({secret}).catch(()=>{})
+await assert.rejects(quote({secret}),/limit/)
 console.log("SQL OK");
 if (process.argv.includes("--bridge")) {
   for await (const line of readline.createInterface({ input: process.stdin })) {

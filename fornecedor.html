@@ -66,14 +66,54 @@
       <h1>Cotação de materiais</h1>
       <p id="notice" role="status">Abrindo solicitação…</p>
       <form hidden>
+        <strong id="shop"></strong>
         <p id="deadline"></p>
         <div id="progress">
           <b id="count"></b><progress value="0" max="1"></progress>
         </div>
         <div id="materials"></div>
+        <section id="terms">
+          <h2>Condições da proposta</h2>
+          <label
+            >Modalidade<select name="mode">
+              <option>Retirada</option>
+              <option>Entrega</option>
+            </select></label
+          >
+          <label
+            >Prazo para entrega ou retirada<input
+              name="lead"
+              required
+              maxlength="100"
+              placeholder="Ex.: 2 dias úteis"
+          /></label>
+          <label
+            >Frete (R$)<input
+              name="freight"
+              inputmode="decimal"
+              value="0"
+              required
+          /></label>
+          <label
+            >Desconto comercial (%)<input
+              name="discount"
+              inputmode="decimal"
+              value="0"
+              required
+          /></label>
+          <label>Válida até<input name="valid" type="date" required /></label>
+        </section>
         <p id="saved"></p>
         <button class="wide" type="submit">Conferir e enviar cotação</button>
       </form>
+      <dialog>
+        <h2>Revise a proposta</h2>
+        <div id="review"></div>
+        <footer>
+          <button class="soft" id="back">Corrigir</button
+          ><button id="send">Enviar definitivamente</button>
+        </footer>
+      </dialog>
     </main>
     <script src="./config.js"></script>
     <script src="./fornecedor.js"></script>

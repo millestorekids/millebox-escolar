@@ -10,7 +10,7 @@ if (production && process.env.MB_V2_RELEASE !== "versions-001-approved")
 const client = {
   syncEnabled: production,
   portalEnabled:
-    production && process.env.MB_SUPPLIER_RELEASE === "portal-002-approved",
+    production && process.env.MB_SUPPLIER_RELEASE === "portal-003-approved",
   url: "https://jgscnjvsaekxzddyxjdh.supabase.co",
   key: "sb_publishable_9GeVoz4DSvMF2MDTxLsSCQ_F1Yqtd73",
 };
@@ -28,6 +28,7 @@ const assets = [
   "quote.js",
   "sales.js",
   "start.js",
+  "prices.js",
   "requests.js",
   "fornecedor.html",
   "fornecedor.js",

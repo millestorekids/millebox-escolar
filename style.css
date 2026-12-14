@@ -518,3 +518,16 @@ td select {
   margin: 0 0 4px;
   padding: 6px;
 }
+input[type="checkbox"] {
+  display: inline-block;
+  min-height: 20px;
+  width: 21px;
+  height: 21px;
+  vertical-align: middle;
+  accent-color: var(--green);
+}
+fieldset {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}

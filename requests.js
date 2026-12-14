@@ -1,3 +1,21 @@
+const publicUrl = (route, secret) => {
+  const local = ["localhost", "127.0.0.1"].includes(location.hostname);
+  const url = new URL(
+    local ? "./" + route + ".html" : "/" + route,
+    local ? location.href : "https://escolar.millestorekids.com.br",
+  );
+  url.hash = secret;
+  return url.href;
+};
+const whats = (phone, message) => {
+  const n = String(phone || "").replace(/\D/g, "");
+  return (
+    "https://wa.me/" +
+    (n.length === 10 || n.length === 11 ? "55" + n : n) +
+    "?text=" +
+    encodeURIComponent(message)
+  );
+};
 function materials(l) {
   return l.items.map((i) => ({
     id: i.id,
@@ -9,14 +27,64 @@ function materials(l) {
       .join(" · "),
   }));
 }
+async function makeToken() {
+  const hex = (a) =>
+    Array.from(a, (v) => v.toString(16).padStart(2, "0")).join("");
+  const secret = hex(crypto.getRandomValues(new Uint8Array(32)));
+  const fingerprint = hex(
+    new Uint8Array(
+      await crypto.subtle.digest("SHA-256", new TextEncoder().encode(secret)),
+    ),
+  );
+  return { secret, fingerprint };
+}
 function openRequests() {
   const l = list(),
-    p = store();
-  if (!l || !p || !l.items.length)
-    return notify("Escolha uma lista com materiais e um fornecedor ativo.");
+    primary = store();
+  if (!l || !primary || !l.items.length)
+    return notify("Selecione lista e loja com materiais.");
   const snapshot = materials(l);
-  const api = (action, extra = {}) =>
-    req("/rest/v1/rpc/mb_admin_requests", {
+  const view = document.createElement("div");
+  view.innerHTML = `<h2>Solicitar cotação</h2><p>${esc(l.name)} · ${snapshot.length} materiais</p>
+ <details><summary>Conferir informações compartilhadas</summary>${snapshot.map((i) => `<article>${i.qty} × ${esc(i.name)}<br>${esc(i.detail)}</article>`).join("")}</details>
+ <p>Remova dados pessoais das descrições e observações. Quem tiver o link pode responder uma vez.</p>
+ <div id=controls></div><div id=invitation></div><p role=status id=requestStatus></p><div id=responses></div>${button("Fechar", "close", "soft")}`;
+  $("form").replaceChildren(view);
+  modal.addEventListener("close", () => view.remove(), { once: true });
+  view.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && e.target.tagName === "INPUT") e.preventDefault();
+  });
+  modal.showModal();
+  const message = $("requestStatus");
+  if (!window.milleboxTest?.portalEnabled) {
+    message.textContent =
+      "Portal desativado neste ambiente. Aguardando migrações e liberação.";
+    return;
+  }
+  if (!session) {
+    message.textContent = "Entre na conta administrativa em Configurações.";
+    return;
+  }
+  const controls = $("controls"),
+    responses = $("responses"),
+    invitation = $("invitation");
+  controls.innerHTML = `<fieldset><legend>Fornecedores</legend>${stores()
+    .map(
+      (p) =>
+        `<label><input type=checkbox name=destination value="${esc(p.id)}" ${p.id === primary.id ? "checked" : ""}> ${esc(p.name)}</label>`,
+    )
+    .join("")}</fieldset>
+ <label><input type=checkbox id=onlyPending> Somente materiais sem oferta válida</label>
+ ${field("publicTitle", "Identificação pública da lista", l.name, "text", "maxlength=150 required")}
+ ${field("days", "Prazo em dias", 7, "number", "min=1 max=30 required")}
+ <label>Mensagem do WhatsApp<textarea id=custom>Olá, {loja}! Poderia enviar uma cotação para {lista}? Agradecemos o retorno até {prazo}.</textarea></label>
+ <button type=button id=issue>Gerar links exclusivos</button><button type=button class=soft id=check>Atualizar respostas</button>`;
+  const selected = () =>
+    [...controls.querySelectorAll("[name=destination]:checked")].map((t) =>
+      find(stores(), t.value),
+    );
+  const api = async (p, action, extra = {}) => {
+    const r = await req("/rest/v1/rpc/mb_admin_requests", {
       method: "POST",
       body: JSON.stringify({
         action,
@@ -25,61 +93,43 @@ function openRequests() {
         ...extra,
       }),
     });
-  const view = document.createElement("div");
-  view.innerHTML = `<h2>Solicitar cotação</h2><strong>${esc(p.name)}</strong><p>${esc(l.name)} · ${snapshot.length} materiais</p>
- <details><summary>Conferir informações compartilhadas</summary>${snapshot.map((i) => `<article>${i.qty} × ${esc(i.name)}<br>${esc(i.detail)}</article>`).join("")}</details>
- <p>Confira as observações. Não envie dados pessoais. Quem tiver o link poderá responder uma única vez.</p>
- <div id=controls></div><div id=invitation></div><p role=status id=requestStatus></p><div id=responses></div>${button("Fechar", "close", "soft")}`;
-  $("form").replaceChildren(view);
-
-  modal.addEventListener("close", () => view.remove(), { once: true });
-  view.addEventListener("keydown", (e) => {
-    if (e.key === "Enter" && e.target.tagName === "INPUT") e.preventDefault();
-  });
-  modal.showModal();
-  const message = view.querySelector("#requestStatus");
-  if (!window.milleboxTest?.portalEnabled) {
-    message.textContent =
-      "Portal indisponível neste ambiente. A ativação depende da migração 002 e de um endereço público.";
-    return;
-  }
-  if (!session) {
-    message.textContent = "Entre na conta administrativa em Configurações.";
-    return;
-  }
-  const controls = view.querySelector("#controls"),
-    responses = view.querySelector("#responses"),
-    invitation = view.querySelector("#invitation");
-  controls.innerHTML =
-    field("days", "Validade em dias", 7, "number", "min=1 max=30 required") +
-    "<button type=button id=issue>Gerar link exclusivo</button><button type=button class=soft id=check>Atualizar respostas</button>";
-  let rows = [],
-    currentId;
-  function renderRequests() {
+    if (r?.error) throw Error(r.error);
+    return r;
+  };
+  const links = new Map();
+  let rows = [];
+  async function reload() {
+    const next = [];
+    for (const p of selected()) next.push(...(await api(p, "list")));
+    rows = next;
+    receiveQuotes(rows);
     responses.innerHTML =
       rows
         .map((r, j) => {
-          const state = r.answered_at
-            ? "Respondida"
+          const state = r.answer
+            ? "Recebido"
             : r.revoked_at
-              ? "Revogada"
+              ? "Cancelado"
               : Date.parse(r.expires_at) <= Date.now()
-                ? "Expirada"
-                : "Aberta";
-          return `<article><strong>${state}</strong> · criada em ${date(r.created_at)}<p>Vencimento em ${date(r.expires_at)}</p>
- ${state === "Aberta" ? `<button type=button data-revoke="${j}" class=soft>Revogar</button>` : ""}
+                ? "Expirado"
+                : r.started_at
+                  ? "Preenchimento iniciado"
+                  : r.opened_at
+                    ? "Acessado"
+                    : "Aguardando";
+          const p = find(stores(), r.supplier_id);
+          return `<article><strong>${esc(p.name)} · ${state}</strong><p>${esc(r.label)} · Prazo ${date(r.expires_at)}</p>
+ ${!r.answer && !r.revoked_at && state !== "Expirado" ? `<button type=button data-revoke="${j}" class=soft>Cancelar link</button><button type=button data-resend="${j}">Reenviar</button>` : ""}
  ${
    r.answer
-     ? `<details><summary>Conferir resposta</summary>${r.answer.map((a, n) => `<p>${r.items[n].qty} × ${esc(r.items[n].name)} · ${a.cents === null ? "Indisponível" : money(a.cents)}<br>${esc(a.brand)} ${esc(a.note)}</p>`).join("")}
- <button type=button data-import="${j}">Aplicar aos itens em branco</button></details>`
+     ? `<details><summary>Conferir resposta</summary>
+ ${r.terms ? esc(r.terms.mode + " em " + r.terms.lead + " · " + money(r.terms.freight) + " de frete · " + r.terms.discount / 100 + "% · válida até " + r.terms.valid) : ""}
+ ${r.answer.map((a, n) => `<p>${r.items[n].qty} × ${esc(r.items[n].name)} · ${!a ? "Sem resposta" : a.cents === null ? "Indisponível" : money(a.cents)} ${esc(a?.brand)} ${esc(a?.alternative)} ${esc(a?.note)}</p>`).join("")}
+ ${button("Abrir mapa", "go:11")}</details>`
      : ""
  }</article>`;
         })
-        .join("") || "<p>Nenhuma solicitação para esta lista e fornecedor.</p>";
-  }
-  async function reload() {
-    rows = await api("list");
-    renderRequests();
+        .join("") || "<p>Nenhuma solicitação nesta seleção.</p>";
   }
   async function run(fn) {
     if (view.ariaBusy === "true") return;
@@ -87,143 +137,113 @@ function openRequests() {
     message.textContent = "Aguarde…";
     try {
       await fn();
-      if (message.textContent === "Aguarde…") message.textContent = "";
-    } catch {
+      message.textContent = "";
+    } catch (e) {
       message.textContent =
-        "Não foi possível confirmar a operação. Atualize as respostas e confira a conexão e a permissão de administrador.";
+        e.message === "limit"
+          ? "Limite de solicitações atingido. Tente mais tarde."
+          : "Confira a conexão e atualize antes de tentar novamente. Os links já criados continuam disponíveis.";
     } finally {
       view.ariaBusy = "false";
     }
   }
-  function apply(r) {
-    if (failed || localStorage.getItem(key) !== raw)
-      return notify("Confira os dados locais e a outra aba antes de aplicar.");
-    const now = materials(l);
-    if (
-      now.length !== r.items.length ||
-      now.some((item, i) =>
-        Object.keys(item).some((k) => item[k] !== r.items[i][k]),
+  function display() {
+    invitation.innerHTML = [...links.entries()]
+      .map(
+        ([
+          id,
+          { p, label, url, expires },
+        ]) => `<article><strong>${esc(p.name)}</strong><p>Copie antes de fechar · ${date(expires)}</p><input readonly aria-label="Link exclusivo" value="${esc(url)}">
+ <button type=button data-copy="${id}">Copiar link</button><button type=button data-whats="${id}">WhatsApp</button></article>`,
       )
-    )
-      return notify(
-        "A lista mudou. Confira a resposta e solicite uma nova cotação.",
-      );
-    const indexes = l.items
-      .map((i, n) => n)
-      .filter((n) => {
-        const i = l.items[n],
-          d = details(i, p);
-        return (
-          !answered(i, p) &&
-          !d.raw &&
-          !d.found &&
-          !d.note &&
-          !d.available &&
-          !d.updated
-        );
-      });
-    if (!indexes.length)
-      return notify(
-        "Todos os itens já foram trabalhados. Nenhum preço alterado.",
-      );
-    if (
-      !confirm(
-        `Aplicar ${indexes.length} respostas de ${p.name}? Os demais itens serão preservados.`,
-      )
-    )
-      return;
-    for (const n of indexes) {
-      const i = l.items[n],
-        a = r.answer[n],
-        price = a.cents === null ? null : a.cents / 100;
-      i.prices[p.id] = price;
-      i.entries ??= {};
-      i.entries[p.id] = {
-        found: a.brand,
-        note: a.note,
-        request: r.id,
-        updated: Date.now(),
-      };
-      s.history.unshift({
-        item: i.id,
-        name: i.name,
-        list: l.name,
-        store: p.id,
-        price,
-        time: Date.now(),
-      });
-    }
-    save("Resposta aplicada • " + p.name);
-    modal.close();
-    render();
-    if (!failed) notify("Resposta aplicada aos campos em branco.");
+      .join("");
+  }
+  async function issue(p, items, label) {
+    const { secret, fingerprint } = await makeToken();
+    const r = await api(p, "create", {
+      materials: items,
+      shop_name: p.name,
+      list_label: label,
+      fingerprint,
+      days: +controls.querySelector("[name=days]").value,
+    });
+    links.set(r.id, {
+      p,
+      label,
+      expires: r.expires_at,
+      url: publicUrl("fornecedor", secret),
+    });
+    display();
   }
   view.addEventListener("click", (e) => {
     const b = e.target.closest("button");
     if (!b || view.ariaBusy === "true") return;
+    const d = b.dataset;
     if (b.id === "check") return run(reload);
     if (b.id === "issue")
       return run(async () => {
-        const days = controls.querySelector("input");
-        if (!days.reportValidity()) return;
+        const ps = selected();
+        const items = snapshot.filter(
+          (i, n) => !$("onlyPending").checked || !hasLivePrice(l.items[n]),
+        );
+        if (!ps.length || !items.length)
+          return notify("Selecione uma loja e ao menos um item pendente.");
         if (
+          !$("form").reportValidity() ||
           !confirm(
-            "Gerar link para " + p.name + " com os materiais conferidos?",
+            `Gerar links para ${ps.length} loja(s) com ${items.length} itens?`,
           )
         )
           return;
-        const hex = (a) =>
-          Array.from(a, (v) => v.toString(16).padStart(2, "0")).join("");
-        const secret = hex(crypto.getRandomValues(new Uint8Array(32)));
-        const fingerprint = hex(
-          new Uint8Array(
-            await crypto.subtle.digest(
-              "SHA-256",
-              new TextEncoder().encode(secret),
-            ),
-          ),
-        );
-        const issued = await api("create", {
-          materials: snapshot,
-          fingerprint,
-          days: +days.value,
-        });
-        currentId = issued.id;
-        const link = new URL("./fornecedor.html", location.href);
-        link.hash = secret;
-        invitation.innerHTML = `<p>Copie agora. O link não será exibido novamente.</p><input aria-label="Link exclusivo" readonly><button type=button id=copyLink>Copiar link</button>`;
-        invitation.querySelector("input").value = link.href;
-        if (navigator.share)
-          invitation.insertAdjacentHTML(
-            "beforeend",
-            "<button type=button id=shareLink>Compartilhar</button>",
+        for (const p of ps)
+          await issue(
+            p,
+            items,
+            controls.querySelector("[name=publicTitle]").value,
           );
         await reload();
       });
-    if (b.id === "copyLink") {
-      const input = invitation.querySelector("input");
-      input.select();
-      return navigator.clipboard
-        ?.writeText(input.value)
-        .then(() => notify("Link copiado."))
+    if (d.copy) {
+      b.parentNode.querySelector("input").select();
+      navigator.clipboard
+        ?.writeText(links.get(d.copy).url)
+        .then(() => notify("Copiado."))
         .catch(() => notify("Copie o texto selecionado."));
     }
-    if (b.id === "shareLink")
-      return navigator
-        .share({
-          title: "MilleBox Escolar",
-          text: "Por favor, envie sua cotação pelo link exclusivo.",
-          url: invitation.querySelector("input").value,
-        })
-        .catch(() => {});
-    if (b.dataset.revoke && confirm("Revogar este link imediatamente?"))
+    if (d.whats) {
+      const { p, label, url, expires } = links.get(d.whats);
+      const text = $("custom")
+        .value.replaceAll("{loja}", p.name)
+        .replaceAll("{lista}", label)
+        .replaceAll("{prazo}", date(expires));
+      window.open(
+        whats(p.whatsapp, text + "\n" + url),
+        "_blank",
+        "noopener,noreferrer",
+      );
+    }
+    if (d.revoke || d.resend)
       return run(async () => {
-        const id = rows[+b.dataset.revoke].id;
-        await api("revoke", { request_id: id });
-        if (currentId === id) invitation.replaceChildren();
+        const r = rows[+(d.revoke ?? d.resend)],
+          p = find(stores(), r.supplier_id);
+        if (d.resend && links.has(r.id)) {
+          invitation.scrollIntoView();
+          return notify("Use WhatsApp para reenviar o link desta loja.");
+        }
+        if (
+          !confirm(
+            d.resend
+              ? "O link antigo será invalidado e um novo será gerado. Continuar?"
+              : "Cancelar o link?",
+          )
+        )
+          return;
+        await api(p, "revoke", { request_id: r.id });
+        links.delete(r.id);
+        display();
+        if (d.resend) await issue(p, r.items, r.label || l.name);
         await reload();
       });
-    if (b.dataset.import) apply(rows[+b.dataset.import]);
   });
   run(reload);
 }

@@ -41,7 +41,7 @@ function quote() {
  <div class=bar>${select("mode", "Visualização", choices(["Item por item", "Lista completa", "Pendentes", "Cotados", "Indisponíveis"]), pos.mode, "data-switch")}
  ${button("Comparar", "go:11", "soft")} ${button("Pausar", "pause", "soft")}</div>
  <div class="grid"><label>Buscar item<input type=search id=itemSearch value="${esc(query)}" placeholder="Ex.: caderno"></label>${button("Solicitar por link", "requests", "soft requestButton")}</div><div id=results>
- ${!l.items.length ? button("Adicionar materiais", "items:" + l.id) : !a.length ? panel("Tudo em dia", "Nenhum item neste filtro.") : !query && pos.mode === "Item por item" ? card(current) : a.map(card).join("")}</div></div>`;
+ ${!l.items.length ? button("Adicionar materiais", "items:" + l.id) : !a.length ? panel("Tudo em dia", "Nenhum item neste filtro.") : !query && pos.mode === "Item por item" ? card(current) : a.map(card).join("")}</div>${button("Consultar histórico e reaproveitar preços", "reuse", "soft")}</div>`;
 }
 function card(i) {
   const p = store(),
@@ -62,7 +62,7 @@ function card(i) {
  ${button("Salvar e avançar →", "advance", "wide")}
  <div class=pair>${button("Não encontrado", "missing", "soft")}${button("Pular item", "skip", "soft")}</div>
  ${single ? `<div class=pair>${button("← Anterior", "prev", "soft")}${button("Próximo →", "next", "soft")}</div>` : ""}
- </section>`;
+ <details><summary>Validade desta oferta</summary>${field("valid", "Válida até", d.valid, "date")}</details></section>`;
 }
 function lineTotal(i) {
   const p = store(),
@@ -96,6 +96,8 @@ function record(i, k, value) {
       if (value === "Indisponível") i.prices[id] = null;
     } else if (i.prices[id] === null) delete i.prices[id];
   } else d[k] = value;
+  delete d.reused;
+  delete d.request;
   d.updated = Date.now();
   save();
   const root = document.querySelector('[data-item="' + i.id + '"]');
@@ -115,16 +117,20 @@ function historyEntry(i) {
     p = store(),
     v = i.prices[p.id];
   if (v === undefined) return;
-  const last = s.history.find((h) => h.item === i.id && h.store === p.id);
-  if (last?.price !== v) {
-    s.history.unshift({
-      item: i.id,
-      name: i.name,
-      list: l.name,
-      store: p.id,
-      price: v,
-      time: Date.now(),
-    });
+  const d = details(i, p);
+  if (d.request || d.reused) return;
+  const row = priceRecord(l, i, p, v, d, "Presencial", d.valid);
+  const last = s.history.find(
+    (h) => h.item === i.id && h.store === p.id && h.origin === "Presencial",
+  );
+  if (
+    !last ||
+    last.price !== v ||
+    last.brand !== row.brand ||
+    last.valid !== row.valid ||
+    last.note !== row.note
+  ) {
+    s.history.unshift(row);
     save();
   }
 }

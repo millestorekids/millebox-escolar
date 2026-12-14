@@ -38,6 +38,11 @@ function stats() {
   const done = sessions.filter((a) => a.total && a.total === a.done).length;
   return metrics([
     ["Listas ativas", active().length, 1],
+    [
+      "Respostas do portal",
+      s.lists.reduce((v, l) => v + (l.portalQuotes?.length || 0), 0),
+      11,
+    ],
     ["Em cotação", sessions.length - done, 2],
     ["Cotações concluídas", done, 11],
     ...stages
@@ -72,9 +77,14 @@ function reports() {
     button("Exportar CSV da lista atual", "csv")
   );
 }
-function offers(i, ps = stores()) {
+function offers(i, ps = comparisonStores()) {
   return ps
-    .filter((p) => Number.isFinite(i.prices[p.id]))
+    .filter(
+      (p) =>
+        Number.isFinite(i.prices[p.id]) &&
+        currentOffer(i, p) &&
+        !details(i, p).alternative,
+    )
     .sort((a, b) => i.prices[a.id] - i.prices[b.id]);
 }
 function plan(ps, manual = false) {
@@ -85,7 +95,11 @@ function plan(ps, manual = false) {
     extra = 0,
     missing = 0;
   for (const [j, i] of l.items.entries()) {
-    const a = offers(i, ps),
+    const a = offers(i, ps).sort(
+        (x, y) =>
+          i.prices[x.id] * (1 - (+x.threshold ? 0 : +x.discount || 0) / 100) -
+          i.prices[y.id] * (1 - (+y.threshold ? 0 : +y.discount || 0) / 100),
+      ),
       p = manual ? find(a, i.winner || manual.lines[j]?.id) : a[0];
     if (!p) {
       missing++;
@@ -123,7 +137,7 @@ function plan(ps, manual = false) {
   };
 }
 function scenarios() {
-  const ps = stores(),
+  const ps = comparisonStores(),
     single = ps.map((p) => plan([p])),
     split = plan(ps);
   let best = null;
@@ -144,7 +158,7 @@ function comparisonCost(a) {
 }
 function compare() {
   const l = list(),
-    ps = stores();
+    ps = comparisonStores();
   if (!l) return empty("Cadastrar lista", 1);
   if (!ps.length) return empty("Cadastrar fornecedor", 3);
   const { single, split, best, recommended, selected } = scenarios();
@@ -154,8 +168,8 @@ function compare() {
     panel(
       "Cenários de compra",
       `<p>Menor preço por item, com logística • ${comparisonCost(split)}</p>
- ${ps.map((p, j) => `<p>Somente ${esc(p.name)} • ${comparisonCost(single[j])}</p>`).join("")}
- <b>Recomendação • ${comparisonCost(recommended)}</b>
+ ${ps.map((p, j) => `<p>Somente ${esc(p.name)} ${p.portal ? esc(p.mode + " • " + p.lead + " • " + p.valid) : ""} • ${comparisonCost(single[j])}</p>`).join("")}
+ <p>Melhor compra integral • ${integral.length ? esc(ps[single.findIndex((a) => a.valid && a.total === Math.min(...integral))].name) + " · " + money(Math.min(...integral)) : "Nenhuma oferta completa"}</p><b>Recomendação • ${comparisonCost(recommended)}</b>
  <p>Economia potencial frente à melhor compra integral • ${best && integral.length ? money(Math.min(...integral) - best.total) : "—"}</p>
  <small>Estimativa por menor preço nos grupos de lojas, com mínimo, frete, deslocamento e descontos. Acima de 8 lojas, compara apenas compras integrais e a divisão geral. Não garante o ótimo global.</small>`,
     ) +
@@ -170,7 +184,7 @@ function compare() {
      return `<tr><td>${esc(i.name)}</td><td>${i.qty}</td>${ps
        .map((p) => {
          const v = i.prices[p.id];
-         return `<td class="${Number.isFinite(v) && v === lo ? "low" : ""}">${v === null ? "Sem estoque" : v === undefined ? "Pendente" : money(cents(v)) + "<br><small>Total " + money(cents(v) * i.qty) + "</small>"}</td>`;
+         return `<td class="${currentOffer(i, p) && !details(i, p).alternative && Number.isFinite(v) && v === lo ? "low" : ""}">${!currentOffer(i, p) ? "Referência vencida ou sem validade" : details(i, p).alternative ? "Alternativa a revisar · " + esc(details(i, p).alternative) : v === null ? "Sem estoque" : v === undefined ? "Pendente" : money(cents(v)) + "<br><small>Total " + money(cents(v) * i.qty) + "</small>"}</td>`;
        })
        .join("")}
  ${[lo, hi, hi - lo].map((v) => "<td>" + (Number.isFinite(v) ? money(cents(v)) : "—") + "</td>").join("")}
