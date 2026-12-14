@@ -25,6 +25,8 @@ const assets = [
   "start.js",
   "style.css",
   "kit.svg",
+  "manifest.webmanifest",
+  "icone.svg",
 ];
 const hash = createHash("sha256");
 for (const name of assets) {

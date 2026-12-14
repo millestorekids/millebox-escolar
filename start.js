@@ -211,8 +211,9 @@ document.addEventListener("input", (e) => {
     c = t.closest("[data-item]");
   if (t.id === "itemSearch") {
     query = t.value;
-    $("view").innerHTML = quote();
-    $("itemSearch").focus();
+    const template = document.createElement("template");
+    template.innerHTML = quote();
+    $("results").replaceWith(template.content.querySelector("#results"));
     return;
   }
   if (t.id === "bulk") t.setCustomValidity("");
@@ -232,6 +233,13 @@ document.addEventListener("input", (e) => {
     save();
     $("summary").innerHTML = summary();
   }
+});
+document.addEventListener("focusout", (e) => {
+  const input = e.target;
+  if (input.name !== "price") return;
+  const i = find(list().items, input.closest("[data-item]").dataset.item);
+  const v = i?.prices[store().id];
+  if (Number.isFinite(v)) input.value = v.toFixed(2).replace(".", ",");
 });
 document.addEventListener("change", async (e) => {
   const t = e.target,

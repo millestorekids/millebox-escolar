@@ -482,3 +482,34 @@ td select {
     width: 32%;
   }
 }
+.shops {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: #f3f6fa;
+  padding-bottom: 3px;
+}
+[data-item] {
+  scroll-margin-top: 94px;
+}
+.quick .bar label {
+  min-width: 0;
+  flex: 1;
+}
+.quick .bar button {
+  min-height: 46px;
+}
+@media (max-width: 420px) {
+  .quick .bar {
+    gap: 4px;
+  }
+  .quick .bar button {
+    padding-inline: 7px;
+  }
+  .quick select {
+    padding-inline: 6px;
+  }
+  .quick .shops label {
+    font-size: 13px;
+  }
+}

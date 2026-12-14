@@ -24,6 +24,7 @@ async function refresh() {
     refreshing = (async () => {
       let r = await fetch(URLBASE + "/auth/v1/token?grant_type=refresh_token", {
         method: "POST",
+        signal: AbortSignal.timeout(30000),
         headers: { apikey: publishable, "Content-Type": "application/json" },
         body: JSON.stringify({ refresh_token: session.refresh_token }),
       });

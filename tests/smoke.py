@@ -118,6 +118,9 @@ with TemporaryDirectory() as profile, sync_playwright() as w:
     click('extract')
     p.wait_for_function('draft.length===5')
     assert p.evaluate('list().items.length')==3
+    click('extract')
+    p.wait_for_function("document.getElementById('ai').textContent.includes('já importado')")
+    assert p.evaluate('draft.length')==5
     click('up:4')
     p.click('footer button:last-child')
     assert p.evaluate('list().items.length')==5

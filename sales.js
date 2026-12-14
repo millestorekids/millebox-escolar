@@ -170,7 +170,7 @@ function compare() {
      return `<tr><td>${esc(i.name)}</td><td>${i.qty}</td>${ps
        .map((p) => {
          const v = i.prices[p.id];
-         return `<td class="${Number.isFinite(v) && v === lo ? "low" : ""}">${v === null ? "Sem estoque" : v === undefined ? "—" : money(cents(v))}</td>`;
+         return `<td class="${Number.isFinite(v) && v === lo ? "low" : ""}">${v === null ? "Sem estoque" : v === undefined ? "Pendente" : money(cents(v)) + "<br><small>Total " + money(cents(v) * i.qty) + "</small>"}</td>`;
        })
        .join("")}
  ${[lo, hi, hi - lo].map((v) => "<td>" + (Number.isFinite(v) ? money(cents(v)) : "—") + "</td>").join("")}
@@ -199,7 +199,7 @@ function shopping(a) {
   );
 }
 const costs = {
-  margin: "Serviço (%)",
+  margin: "Acréscimo de serviço (%)",
   fixed: "Serviço fixo",
   shipping: "Frete adicional",
   pack: "Embalagem",
@@ -228,7 +228,16 @@ function calc() {
 }
 function summary() {
   const { a, cost, sale } = calc();
-  return `${a.valid ? "" : "<b>Prévia parcial • confira o mapa comparativo</b>"}
+  return (
+    "<p>Margem sobre a venda · " +
+    (sale > 0
+      ? ((sale - cost) / sale).toLocaleString("pt-BR", {
+          style: "percent",
+          maximumFractionDigits: 2,
+        })
+      : "—") +
+    "</p>" +
+    `${a.valid ? "" : "<b>Prévia parcial • confira o mapa comparativo</b>"}
  ${[
    ["Produtos líquidos", a.products],
    ["Logística das lojas", a.extra],
@@ -238,7 +247,8 @@ function summary() {
    ["Lucro estimado", sale - cost],
  ]
    .map(([k, v]) => `<p>${k} <b>${money(v)}</b></p>`)
-   .join("")}`;
+   .join("")}`
+  );
 }
 function finance() {
   return (
@@ -247,7 +257,7 @@ function finance() {
       ? picker() +
         panel(
           "Custos adicionais e serviço",
-          `<small>Valores em reais. O percentual incide sobre os produtos com desconto. Os custos são repassados ao cliente.</small><div id=costs class=grid>${Object.entries(
+          `<small>Valores em reais. O acréscimo incide sobre o custo líquido dos produtos. A margem é o lucro dividido pela venda. Os custos são repassados ao cliente.</small><div id=costs class=grid>${Object.entries(
             costs,
           )
             .map(([k, t]) =>

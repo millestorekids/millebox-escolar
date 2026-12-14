@@ -386,6 +386,14 @@ async function extract(b) {
   b.disabled = true;
   $("ai").textContent = "Interpretando…";
   try {
+    const digest = await crypto.subtle.digest("SHA-256", await f.arrayBuffer());
+    const source = Array.from(new Uint8Array(digest)).join("-");
+    if (current !== draft || !b.isConnected) return;
+    if (current.some((i) => i.source === source)) {
+      $("ai").textContent =
+        "Arquivo já importado nesta lista. Revise as linhas existentes.";
+      return;
+    }
     const data = await new Promise((ok, no) => {
       let r = new FileReader();
       r.onload = () => ok(r.result.split(",")[1]);
@@ -396,9 +404,29 @@ async function extract(b) {
       method: "POST",
       body: JSON.stringify({ mime: f.type, data }),
     });
-    if (current !== draft || !$("ai")) return;
+    if (current !== draft || !b.isConnected || !modal.open || !$("ai")) return;
     if (!Array.isArray(result.items) || !result.items.length) throw Error();
-    result.items.forEach(addLine);
+    if (result.items.some((i) => !i || typeof i !== "object")) throw Error();
+    if (
+      draft.length &&
+      result.items.some((i) =>
+        draft.some(
+          (j) =>
+            j.name.trim().toLowerCase() ===
+              String(i.name).trim().toLowerCase() && +j.qty === +i.qty,
+        ),
+      ) &&
+      !confirm(
+        "Há itens semelhantes na lista. Adicionar todas as linhas do arquivo, inclusive repetidas?",
+      )
+    ) {
+      $("ai").textContent = "Importação cancelada.";
+      return;
+    }
+    for (const item of result.items) {
+      addLine(item);
+      draft.at(-1).source = source;
+    }
     aiNotes = result.notes || "Revise os itens antes de confirmar.";
     drawReview();
   } catch {

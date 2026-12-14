@@ -21,9 +21,11 @@ function filtered() {
     .filter((i) =>
       m === "Pendentes"
         ? !answered(i, p)
-        : m === "Indisponíveis"
-          ? i.prices[p.id] === null
-          : true,
+        : m === "Cotados"
+          ? Number.isFinite(i.prices[p.id])
+          : m === "Indisponíveis"
+            ? i.prices[p.id] === null
+            : true,
     );
 }
 function quote() {
@@ -34,12 +36,12 @@ function quote() {
   const pos = position(),
     a = filtered();
   const current = find(a, pos.item) || a[0];
-  return `<div class=quick><div class=grid>${picker()}${select("current", "Fornecedor", stores(), p.id, "data-switch")}</div>
+  return `<div class=quick><div class="grid shops">${picker()}${select("current", "Fornecedor", stores(), p.id, "data-switch")}</div>
  <div id=meter>${meter()}</div>
- <div class=bar>${select("mode", "Visualização", choices(["Item por item", "Lista completa", "Pendentes", "Indisponíveis"]), pos.mode, "data-switch")}
+ <div class=bar>${select("mode", "Visualização", choices(["Item por item", "Lista completa", "Pendentes", "Cotados", "Indisponíveis"]), pos.mode, "data-switch")}
  ${button("Comparar", "go:11", "soft")} ${button("Pausar", "pause", "soft")}</div>
- <label>Buscar item<input type=search id=itemSearch value="${esc(query)}" placeholder="Ex.: caderno"></label>
- ${!l.items.length ? button("Adicionar materiais", "items:" + l.id) : !a.length ? panel("Tudo em dia", "Nenhum item neste filtro.") : !query && pos.mode === "Item por item" ? card(current) : a.map(card).join("")}</div>`;
+ <label>Buscar item<input type=search id=itemSearch value="${esc(query)}" placeholder="Ex.: caderno"></label><div id=results>
+ ${!l.items.length ? button("Adicionar materiais", "items:" + l.id) : !a.length ? panel("Tudo em dia", "Nenhum item neste filtro.") : !query && pos.mode === "Item por item" ? card(current) : a.map(card).join("")}</div></div>`;
 }
 function card(i) {
   const p = store(),
@@ -52,7 +54,7 @@ function card(i) {
    .filter(([k]) => k !== "unit" && i[k])
    .map(([k, t]) => `<div>${t} · ${esc(i[k])}</div>`)
    .join("")}
- <div class=grid>${field("price", "Preço unitário (R$)", d.raw ?? (Number.isFinite(v) ? String(v).replace(".", ",") : ""), "text", 'inputmode=decimal autocomplete=off placeholder="0,00"')}
+ <div class=grid>${field("price", "Preço unitário (R$)", d.raw ?? (Number.isFinite(v) ? String(v).replace(".", ",") : ""), "text", 'inputmode=decimal enterkeyhint=next autocomplete=off placeholder="0,00"')}
  ${field("found", "Marca encontrada", d.found)}</div>
  <div class=grid>${select("availability", "Disponibilidade", choices(["Pendente", "Disponível", "Indisponível"]), v === null ? "Indisponível" : Number.isFinite(v) || d.available ? "Disponível" : "Pendente")}
  ${field("note", "Observações", d.note)}</div>
@@ -149,7 +151,10 @@ function move(action, i) {
     return notify("Informe um preço válido ou marque como não encontrado.");
   if (action === "missing") record(i, "availability", "Indisponível");
   historyEntry(i);
-  const next = n < 0 ? a[0] : a[n + (action === "prev" ? -1 : 1)];
+  const next =
+    n < 0
+      ? a.find((x) => list().items.indexOf(x) > list().items.indexOf(i)) || a[0]
+      : a[n + (action === "prev" ? -1 : 1)];
   pos.item = next?.id ?? i.id;
   save();
   render();
