@@ -48,3 +48,13 @@ O mínimo é o custo dividido por (1 − meta), arredondado para cima em centavo
 O Preview padrão usa dados comerciais locais. Login e Gemini usam os serviços existentes. Execute `node preview.mjs` e `python tests/smart.py` com Chromium e Playwright para validar localmente sem chamadas externas.
 
 **Compatibilidade e reversão**. Sem SQL, novas permissões ou variáveis. O rascunho mantém os campos da V2.4 e acrescenta metadados opcionais em deals[].smart, em centavos e pontos-base. Para reverter, restaure o deployment da V2.4 (e9eeddd8) na Vercel e recarregue. Os valores de venda e custo continuam disponíveis. A interface antiga não exibe a simulação.
+
+## V2.6 em homologação — Compras consolidadas
+
+Em Pedidos → Compras consolidadas, marque os pedidos confirmados. A seleção é temporária. O painel soma os materiais registrados no orçamento, separa fornecedores por identificador e mantém preços unitários e variações identificadas em linhas distintas. Convites diferentes podem aparecer separados mesmo quando o fornecedor é o mesmo. Revise materiais homônimos, unidades e descrições livres antes de compartilhar. Os totais brutos não incluem descontos globais, deslocamentos ou fretes. Confira as condições comerciais atuais antes da compra.
+
+O CSV de cada fornecedor traz apenas loja, descrição, quantidade e preços. A exportação não reserva estoque, envia mensagens nem altera status. Depois de efetuar a compra, atualize manualmente os pedidos para Em compra. Combine quem será responsável para evitar compras duplicadas. Se algum item estiver sem fornecedor ou custo unitário válido, revise o pedido antes de exportar.
+
+Para testar, use uma sessão limpa no Preview e restaure [a amostra de compras](tests/compras.json) em Configurações. Não restaure a amostra na operação. Há dois pedidos confirmados, um em compra e um cancelado. Ao selecionar os dois confirmados confira R$ 30,00 no total, R$ 20,00 na Loja de teste e R$ 10,00 na Outra loja. Execute localmente com `node preview.mjs` e `python tests/purchases.py` usando Chromium e Playwright.
+
+Sem migração SQL ou variáveis novas. Para reverter, restaure o deployment da V2.5 (4aba2e2b) na Vercel e recarregue a aplicação.

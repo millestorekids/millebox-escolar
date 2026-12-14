@@ -344,7 +344,8 @@ function deals() {
           button("Personalizar para família", "personal", "soft") +
           button("Escolhas das famílias", "returns", "soft")
         : button("Criar lista", "go:1")
-      : button("Abrir orçamentos", "go:6")) +
+      : button("Compras consolidadas", "purchases") +
+        button("Abrir orçamentos", "go:6", "soft")) +
     a
       .map((d) =>
         panel(
