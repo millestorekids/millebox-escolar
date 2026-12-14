@@ -158,7 +158,7 @@ with subprocess.Popen(['node','tests/portal.mjs','--bridge'],stdin=subprocess.PI
     frame.locator('.option').first.wait_for()
     assert frame.locator('#approve').is_disabled()
     mobile=new(390)
-    mobile.evaluate(auth+"""box.owner='mock';box.revision=5;
+    mobile.evaluate(auth+"""box.owner='mock';box.revision=0;
       const l={...newList(),name:'Lista',items:SEED.map(([qty,name])=>({id:uid(),qty,name,prices:{}}))};
       s.lists.push(l);s.suppliers.push({id:'a',name:'Loja'});s.current='a';s.selected=l.id;
       window.row={user_id:'mock',revision:6,token:uid(),payload:structuredClone(s)};
@@ -182,12 +182,21 @@ with subprocess.Popen(['node','tests/portal.mjs','--bridge'],stdin=subprocess.PI
     assert mobile.evaluate('losesPendingPhotos(s,row.payload)')
     assert not mobile.locator('[data-act=pull],[data-act=keep]').count()
     assert mobile.evaluate("""async()=>{const t=structuredClone(row.payload);t.lists[0].items[0].photos=[uid(),uid(),uid()];return (await reconcilePhotos(t,s)).blocked.length===1}""")
+    mobile.evaluate("""()=>{
+      const t=row.payload;
+      t.lists[0].id=uid(); t.selected=t.lists[0].id;
+      t.suppliers[0].id='b';t.current='b';
+      for(const i of t.lists[0].items)i.id=uid();
+      conflict=structuredClone(row);
+    }""")
+    assert mobile.evaluate("""()=>{const t=structuredClone(row.payload);t.lists[0].items[1].qty++;return firstQuoteMatch(t,s).blocked}""")
     mobile.click('#conflict [data-act=compareSync]')
     mobile.wait_for_selector('dialog[open]')
     assert '17 foto(s)' in mobile.inner_text('dialog') and '11 respostas ausentes' in mobile.inner_text('dialog')
+    mobile.check('#sameSchoolQuote')
     mobile.click('dialog footer button:last-child')
     mobile.wait_for_function("!busy&&!uploading&&!conflict&&!box.pending&&row.revision>=8",timeout=30000)
-    assert mobile.evaluate("""progress(list(),store()).percent===41 && [...photoLinks(row.payload)].length===17 &&
+    assert mobile.evaluate("""s.lists.length===1&&s.suppliers.length===1&&store().id==="b"&&progress(list(),store()).percent===41 && [...photoLinks(row.payload)].length===17 &&
       [...photoLinks(row.payload)].every(({obj})=>!obj.pendingPhotos.length)""")
     ids=mobile.evaluate('[...photoLinks(row.payload)].map(({obj})=>obj.photos[0])')
     assert len(set(ids))==17 and all(i+'.jpg' in objects for i in ids)
