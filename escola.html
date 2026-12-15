@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <link rel="stylesheet" href="style.css" />
+    <title>Portal das Escolas • MilleBox</title>
+    <style>
+      body {
+        padding: 0;
+      }
+      main {
+        margin: auto;
+        max-width: 680px;
+        padding: 20px 14px;
+      }
+      textarea {
+        min-height: 180px;
+      }
+      #review {
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <p>MilleBox Escolar • Portal das Escolas</p>
+      <section>
+        <h1 id="school">Envio de lista</h1>
+        <p id="status" role="status">Verificando convite…</p>
+        <form hidden id="schoolForm">
+          <div class="grid">
+            <label
+              >Ano letivo<input
+                name="year"
+                required
+                inputmode="numeric"
+                pattern="20[0-9]{2}"
+                placeholder="2027" /></label
+            ><label
+              >Série<input
+                name="grade"
+                required
+                maxlength="80"
+                placeholder="2º ano" /></label
+            ><label
+              >Turma (opcional)<input
+                name="group"
+                maxlength="40"
+                placeholder="A"
+            /></label>
+          </div>
+          <label
+            >Materiais • quantidade e descrição, um por linha<textarea
+              required
+              name="materials"
+              placeholder="3 lápis pretos&#10;1 caderno de desenho"
+            ></textarea>
+          </label>
+          <p>
+            Não inclua nomes de alunos, contatos ou outros dados pessoais. O
+            convite permite um envio.
+          </p>
+          <div id="review"></div>
+          <button id="send">Revisar lista</button>
+        </form>
+      </section>
+    </main>
+    <script src="config.js"></script>
+    <script src="escola.js"></script>
+  </body>
+</html>

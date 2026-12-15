@@ -39,6 +39,11 @@ if (!production && process.env.MB_TEST_URL) {
     choicesEnabled: true,
   });
 }
+client.schoolPilot = process.env.VERCEL_ENV === "preview" &&
+  process.env.VERCEL_GIT_COMMIT_REF === "feature/v31-escolas" &&
+  !client.syncEnabled;
+client.schoolsEnabled = client.schoolPilot ||
+  (client.syncEnabled && process.env.MB_SCHOOL_RELEASE === "schools-007");
 client.teamSync = client.syncEnabled && process.env.MB_TEAM_SYNC === "006";
 const config = "window.milleboxTest=" + JSON.stringify(client);
 const assets = [
@@ -66,6 +71,7 @@ const assets = [
   "prices.js",
   "requests.js",
   "parents.js",
+  "schools.js", "escola.html", "escola.js",
   "escolhas.html",
   "escolhas.js",
   "supplier-options.js",
