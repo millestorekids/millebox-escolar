@@ -38,11 +38,25 @@ async function schoolAdmin(op, sid, params = {}) {
       .filter((r) => r?.owner === owner && r.sid === sid)
       .sort((a, b) => b.expires.localeCompare(a.expires));
 }
+let schoolPanelRequest = 0;
 async function schoolPanel(sid) {
   const school = find(s.schools, sid);
   if (!school || school.state === "Inativa" || !session) return;
+  const request = ++schoolPanelRequest;
+  const originPage = page;
+  const previousDialog = $("form").firstElementChild;
+  const wasOpen = modal.open;
   const invites = await schoolAdmin("list", sid);
-  if (find(s.schools, sid) !== school) return;
+  // Uma consulta antiga não deve substituir a escola ou o diálogo atual.
+  if (
+    request !== schoolPanelRequest ||
+    page !== originPage ||
+    modal.open !== wasOpen ||
+    $("form").firstElementChild !== previousDialog ||
+    find(s.schools, sid) !== school ||
+    school.state === "Inativa" ||
+    !session
+  ) return;
   const pending = invites.filter(
     (r) => r.submission && !s.lists.some((l) => l.schoolInvite === r.id),
   );

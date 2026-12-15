@@ -199,3 +199,23 @@ with ExitStack() as stack, sync_playwright() as w:
    admin(held[0])
   p.wait_for_function('window.createFinished === true')
   assert p.locator('[aria-label=Convite]').count()==0, 'Link de outra escola exibido'
+  # Consultas simultâneas devem respeitar a última escola escolhida.
+  p.click('#form footer button:last-child')
+  p.evaluate("""() => {
+   const original=schoolPanel;
+   schoolPanel=async sid=>{
+    try { return await original(sid); }
+    finally { if(sid==='test') window.firstListDone=true; }
+   };
+  }""")
+  held.clear()
+  p.route("**/rpc/mb_school_admin",lambda r:held.append(r),times=1)
+  with p.expect_request("**/rpc/mb_school_admin"):
+   p.click('[data-act="schoolPortal:test"]')
+  p.click('[data-act="schoolPortal:other"]')
+  p.wait_for_selector('#schoolCreate')
+  assert p.locator('#form h3').first.inner_text()=='Outra escola'
+  admin(held[0])
+  p.wait_for_function('window.firstListDone === true')
+  assert p.locator('#form h3').first.inner_text()=='Outra escola', 'Consulta antiga substituiu o painel'
+  print('OK consultas em ordem inversa')
