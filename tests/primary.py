@@ -19,6 +19,26 @@ with sync_playwright() as w:
  p.evaluate('go(2)')
  assert p.evaluate('calc().cost===2070')
  p.click('[data-act^="options:"]')
+ p.evaluate("""() => {
+ const i=list().items[0]; i.prices.loja=28;
+ i.entries={loja:{found:"Forini",note:"Hulk"}};
+ i.variants.pop();openVariants(i);
+ }""")
+ assert 'Forini' in p.inner_text('dialog') and 'Hulk' in p.inner_text('dialog')
+ p.click('[data-act^="originalV:"]')
+ assert p.evaluate("""() => {
+ const i=list().items[0],d=choiceSnapshot(list(),{});
+ return calc().cost===8400 && calc().sale===10920 && i.variants.length===2 &&
+ d.lines[0].options.length===3 && d.lines[0].options[0].name.includes("Forini") &&
+ !JSON.stringify(d).includes('Hulk') && validate(JSON.parse(JSON.stringify(s))).lists[0].items[0].primaryVariant===i.primaryVariant;
+ }""")
+ p.click('dialog footer button:last-child')
+ p.fill('[name=price]','29,00')
+ assert p.evaluate('calc().cost===8700')
+ p.fill('[name=price]','')
+ assert p.evaluate('!calc().a.valid')
+ p.fill('[name=price]','28,00')
+ p.click('[data-act^="options:"]')
  p.locator('dialog [data-act^="primaryV:"]').nth(1).click()
  assert p.evaluate('calc().cost===4650 && calc().sale===6045')
  assert p.evaluate("choiceSnapshot(list(),{}).lines[0].options[0].name==='Caderno capa dura'")
@@ -32,9 +52,9 @@ with sync_playwright() as w:
  p.set_viewport_size(dict(width=1280,height=840))
  p.evaluate('go(11)')
  p.click('[data-act^="options:"]')
- p.locator('dialog [data-act^="primaryV:"]').last.click()
+ p.click('[data-act^="originalV:"]')
  assert p.evaluate('calc().cost===8400 && calc().sale===10920 && s.deals[0].sale===6045')
- p.locator('dialog [data-act^="toggleV:"]').last.click()
+ p.evaluate("list().items[0].entries.loja.valid='2000-01-01';openVariants(list().items[0])")
  assert 'Principal indisponível' in p.inner_text('dialog')
  assert p.evaluate('!calc().a.valid')
  p.click('dialog [data-act^="autoV:"]')
@@ -47,4 +67,4 @@ with sync_playwright() as w:
  i.variants=[];
  return !calc().a.valid;
  }""")
- print('OK principal, 3 cadernos, troca, família, histórico, desativação, automático, JSON e remoção')
+ print('OK principal, 3 cadernos, troca, família, histórico, validade, automático, JSON, original e remoção')
