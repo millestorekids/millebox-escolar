@@ -39,6 +39,7 @@ if (!production && process.env.MB_TEST_URL) {
     choicesEnabled: true,
   });
 }
+client.schoolsEnabled = client.syncEnabled && process.env.MB_SCHOOL_RELEASE === "schools-007";
 client.teamSync = client.syncEnabled && process.env.MB_TEAM_SYNC === "006";
 const config = "window.milleboxTest=" + JSON.stringify(client);
 const assets = [
@@ -66,6 +67,7 @@ const assets = [
   "prices.js",
   "requests.js",
   "parents.js",
+  "schools.js", "escola.html", "escola.js",
   "escolhas.html",
   "escolhas.js",
   "supplier-options.js",

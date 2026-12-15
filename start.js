@@ -11,6 +11,7 @@ document.addEventListener("click", async (e) => {
         return composeMessage(k, id);
       case "bank":
         return bankAction(k);
+      case "schoolPortal": return await schoolPanel(k);
       case "family":
         return family(k, id);
       case "removeSupplier":
