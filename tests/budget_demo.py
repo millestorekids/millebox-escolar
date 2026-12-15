@@ -1,0 +1,28 @@
+from playwright.sync_api import sync_playwright
+from urllib.parse import urlsplit
+from pathlib import Path
+with sync_playwright() as w:
+ b=w.chromium.launch(executable_path='/usr/bin/chromium')
+ p=b.new_page(service_workers='block',viewport={'width':390,'height':844})
+ p.set_default_timeout(15000)
+ p.route("**/*",lambda r: r.fulfill(path=Path('dist')/(Path(urlsplit(r.request.url).path).name or 'index.html')) if urlsplit(r.request.url).hostname=='fixture.vercel.app' else r.fulfill(json={'user':{'id':'demo','email':'test@example.invalid'},'access_token':'mock'}))
+ p.on('dialog',lambda d:d.accept())
+ p.on('pageerror',lambda e:print(e))
+ p.goto('https://fixture.vercel.app/index.html')
+ p.fill('[name=email]','test@example.invalid')
+ p.fill('[name=password]','mock')
+ p.click('#login button')
+ p.wait_for_selector('#avatar')
+ p.evaluate("go(6)")
+ p.click('[data-act=budgetDemo]')
+ assert '349,73' in p.inner_text('#partialTotal')
+ p.fill('[name=student]','Aluno de teste')
+ p.click('#form footer button:last-child')
+ p.wait_for_selector('[data-act^="approval:"]')
+ assert p.evaluate("!s.clients.length && s.deals[0].student==='Aluno de teste'")
+ p.click('[data-act^="approval:"]')
+ p.click('#form footer button:last-child')
+ frame=p.frame_locator('.choiceFrame')
+ frame.locator('#total').filter(has_text='349,73').wait_for()
+ assert frame.locator('#approve').is_disabled()
+ print('OK simulação local sem cliente, total fixo, sem envio')

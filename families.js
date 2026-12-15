@@ -11,13 +11,15 @@ function choiceSnapshot(l, customer) {
   const { a, sale } = calc(),
     f = l.finance;
   if (!a.valid || sale <= 0 || a.lines.some((row) => !row.cost))
-    throw Error("Complete as cotações, mínimos e custos antes de enviar.");
+    throw Error("Complete as cotações e custos antes de enviar.");
   const vendors = {},
     ps = comparisonStores(),
     margin = Number(f.margin || 0);
   const lines = l.items.map((i, index) => {
-    const chosen=a.lines[index];
-    const matches = v => v.vendor === chosen.id && (!chosen.variantId || v.id===chosen.variantId);
+    const chosen = a.lines[index];
+    const matches = (v) =>
+      v.vendor === chosen.id &&
+      (!chosen.variantId || v.id === chosen.variantId);
     const options = (
       variants(i).length || supplierPicks(i).size
         ? budgetVariants(i, ps)
@@ -29,7 +31,7 @@ function choiceSnapshot(l, customer) {
             },
           ]
     )
-      .filter(v=>!l.budgetStore||variantStore(v)===l.budgetStore)
+      .filter((v) => !l.budgetStore || variantStore(v) === l.budgetStore)
       .map((v) => {
         const vendor = variantStore(v),
           p = find(ps, vendor);
@@ -37,7 +39,7 @@ function choiceSnapshot(l, customer) {
           return null;
         vendors[vendor] = {
           name: p.name,
-          minimum: cents(p.minimum),
+          minimum: 0,
           threshold: cents(p.threshold),
           freight: cents(p.freight) + cents(p.trip),
           discount: Number(p.discount || 0),
@@ -52,9 +54,8 @@ function choiceSnapshot(l, customer) {
         };
       })
       .filter(Boolean)
-      .sort((x, y) =>
-        Number(matches(y)) - Number(matches(x)) ||
-        x.cost - y.cost,
+      .sort(
+        (x, y) => Number(matches(y)) - Number(matches(x)) || x.cost - y.cost,
       );
     if (!options.length || !matches(options[0]))
       throw Error("Revise a variação principal de " + i.name + ".");
@@ -78,21 +79,91 @@ function choiceSnapshot(l, customer) {
     sale,
   };
 }
-function makeFamily() {
+function savedQuote(d) {
+  const gross = d.lines.reduce((n, x) => n + x.cost, 0);
+  const products = d.terms?.products ?? gross;
+  const margin = d.terms?.margin ?? 0;
+  const vendors =
+    d.terms?.vendors ??
+    Object.fromEntries(
+      d.lines.map((x) => [
+        x.id,
+        { name: x.store, minimum: 0, threshold: 0, discount: 0, freight: 0 },
+      ]),
+    );
+  const extra =
+    d.cost -
+    products -
+    Object.values(vendors).reduce((n, x) => n + x.freight, 0);
+  const adjustment = d.sale - d.cost - Math.round((products * margin) / 100);
+  const lines = d.lines.map((x, j) => {
+    const cost = x.cost / x.qty;
+    if (!Number.isSafeInteger(cost) || cost <= 0 || !vendors[x.id])
+      throw Error("Revise o custo de " + x.name);
+    return {
+      id: String(j),
+      name: x.name,
+      qty: x.qty,
+      options: [
+        {
+          id: String(j),
+          name: x.name,
+          vendor: x.id,
+          cost,
+          sale: Math.round((cost * (100 + margin)) / 100),
+          photos: [],
+        },
+      ],
+    };
+  });
+  if (extra < 0 || d.sale <= 0 || !lines.length)
+    throw Error("Revise os custos e gere uma nova versão.");
+  return {
+    dealId: d.id,
+    list: d.list,
+    client: d.client,
+    person: d.student,
+    school: d.omitted?.length ? "Orçamento parcial" : "Orçamento",
+    group: [
+      omittedText(d),
+      "Sujeito à disponibilidade. Pagamento manual após confirmação.",
+    ]
+      .filter(Boolean)
+      .join(" · "),
+    sale: d.sale,
+    lines,
+    initial: lines.map((x) => [x.qty]),
+    vendors,
+    extra,
+    margin,
+    fixed: Math.max(0, adjustment),
+    discount: Math.max(0, -adjustment),
+  };
+}
+function makeFamily(deal) {
   const l = list();
-  if (!l) return;
-  if (!s.clients.length) return notify("Cadastre o responsável em Clientes.");
-  const formBody =
-    select("client", "Responsável", s.clients) +
-    field(
-      "school",
-      "Escola",
-      find(s.schools, l.school)?.name,
-      "text",
-      "required",
-    ) +
-    field("group", "Turma", l.group || l.grade, "text", "required") +
-    field("days", "Validade em dias", 7, "number", "required min=1 max=30");
+  if (!l && !deal) return;
+  if (!deal && !s.clients.length)
+    return notify("Cadastre o responsável em Clientes.");
+  const formBody = deal
+    ? "<p>" +
+      esc(deal.student) +
+      " · " +
+      money(deal.sale) +
+      "</p><p>Proposta fixa para aprovação. O pagamento será combinado manualmente.</p><details><summary>Revisar proposta</summary><p>" +
+      esc(proposalText(deal)).replaceAll("\n", "<br>") +
+      "</p></details>" +
+      field("days", "Validade em dias", 7, "number", "required min=1 max=30")
+    : select("client", "Responsável", s.clients) +
+      field(
+        "school",
+        "Escola",
+        find(s.schools, l.school)?.name,
+        "text",
+        "required",
+      ) +
+      field("group", "Turma", l.group || l.grade, "text", "required") +
+      field("days", "Validade em dias", 7, "number", "required min=1 max=30");
   edit(
     choiceStages[0],
     formBody +
@@ -101,19 +172,29 @@ function makeFamily() {
         ? "<p>Simulação local, sem envio. Links reais exigem ambiente integrado.</p>"
         : ""),
     async (v) => {
-      if (l !== list() || conflict || failed) {
+      if (
+        (deal
+          ? find(s.deals, deal.id) !== deal || stage(deal) >= 2
+          : l !== list()) ||
+        conflict ||
+        failed
+      ) {
         notify("Confira a lista e a sincronização.");
         return false;
       }
-      const client = find(s.clients, v.client);
+      const client = deal
+        ? find(s.clients, deal.client) || { name: deal.student }
+        : find(s.clients, v.client);
       let doc;
       try {
-        doc = choiceSnapshot(l, {
-          client: v.client,
-          person: client.name,
-          school: v.school,
-          group: v.group,
-        });
+        doc = deal
+          ? savedQuote(deal)
+          : choiceSnapshot(l, {
+              client: v.client,
+              person: client.name,
+              school: v.school,
+              group: v.group,
+            });
       } catch (e) {
         notify(e.message);
         return false;
@@ -142,15 +223,30 @@ function makeFamily() {
       if (
         box.pending ||
         busy ||
-        l.items.some((i) =>
-          [i, ...usableVariants(i)].some((o) => o.pendingPhotos?.length),
-        )
+        (!deal &&
+          l.items.some((i) =>
+            [i, ...usableVariants(i)].some((o) => o.pendingPhotos?.length),
+          ))
       ) {
         notify("Sincronize dados e fotos antes de enviar.");
         return false;
       }
       const { secret, fingerprint } = await makeToken();
       try {
+        if (
+          deal &&
+          (await choicesAdmin("list")).some(
+            (r) =>
+              r.snapshot.dealId === deal.id &&
+              !r.revoked_at &&
+              (r.accepted_at || Date.parse(r.expires_at) > Date.now()),
+          )
+        ) {
+          notify(
+            "Já há um link. Confira Escolhas das famílias e revogue o anterior antes de substituir.",
+          );
+          return false;
+        }
         const r = await choicesAdmin("issue", {
           hash: fingerprint,
           doc,
@@ -160,7 +256,7 @@ function makeFamily() {
         modal.close();
         edit(
           "Orçamento individual • " + money(doc.sale),
-          `<p>${esc(client.name)} · válido até ${date(r.expires_at)}. Copie agora. Para substituir, revogue o anterior.</p><input readonly id=familyURL value="${esc(url)}"><button type=button id=copyChoice>Copiar link</button><a rel=noreferrer target=_blank href="${esc(whats(client.whatsapp || client.phone, "Confira as opções do seu orçamento MilleStore Kids " + url))}">Enviar pelo WhatsApp</a>`,
+          `<p>${esc(client.name)} · válido até ${date(r.expires_at)}. Copie agora. Para substituir, revogue o anterior.</p><input readonly id=familyURL value="${esc(url)}"><button type=button id=copyChoice>Copiar link</button><a rel=noreferrer target=_blank href="${esc(whats(client.whatsapp || client.phone, "Confira e aprove seu orçamento MilleBox. Pagamento manual após confirmação. " + url))}">Enviar pelo WhatsApp</a>`,
           () => {},
           "Concluir",
         );
@@ -205,6 +301,21 @@ function convertChoice(r) {
   if (s.deals.some((d) => d.id === r.id)) return;
   if (failed || conflict || localStorage.getItem(key) !== raw) throw Error();
   const d = r.snapshot;
+  if (d.dealId) {
+    const original = find(s.deals, d.dealId);
+    if (
+      !original ||
+      original.sale !== r.response.sale ||
+      original.cost !== r.response.cost
+    )
+      throw Error();
+    if (stage(original) >= 2) return;
+    original.choice = r.response;
+    original.choiceId = r.id;
+    original.state = stages[2];
+    save("Orçamento aprovado • aguardando pagamento manual");
+    return;
+  }
   s.deals.unshift({
     id: r.id,
     name: d.school + " · " + d.group,
@@ -239,7 +350,7 @@ async function familyOrders() {
    .join("")}
  ${t ? `<p>Observações • ${esc(t.note)}</p>Custo ${money(t.cost)} · Ajustes ${money(t.adjust)} · Venda ${money(t.sale)} · Margem ${(((t.sale - t.cost) * 100) / t.sale).toFixed(2)}%` : ""}</details>
  <div class=bar>${!r.revoked_at ? '<button type=button class=danger data-revoke-choice="' + n + '">Revogar link</button>' : ""}
- ${r.status >= 3 && r.status < 6 ? '<button type=button data-step="' + n + '">' + ["Iniciar revisão", "Disponibilidade revisada", "Confirmar pedido"][r.status - 3] + "</button>" : r.status === 6 && !find(s.deals, r.id) ? '<button type=button data-step="' + n + '">Importar pedido confirmado</button>' : ""}</div></article>`;
+ ${r.status >= 3 && r.status < 6 ? '<button type=button data-step="' + n + '">' + ["Iniciar revisão", "Disponibilidade revisada", "Confirmar pedido"][r.status - 3] + "</button>" : r.status === 6 && !s.deals.some((x) => x.id === r.id || x.choiceId === r.id) ? '<button type=button data-step="' + n + '">Importar pedido confirmado</button>' : ""}</div></article>`;
     })
     .join("");
   edit(

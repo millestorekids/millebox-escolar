@@ -121,7 +121,7 @@ function plan(ps, manual, prepared) {
   for (const [p, g] of groups) {
     g.short = g.subtotal < cents(p.minimum);
     g.blocked = p.delivery === "Sem entrega" && p.pickup === "Sem retirada";
-    if (g.short || g.blocked) valid = false;
+    if (g.blocked) valid = false;
     g.discount =
       g.subtotal >= cents(p.threshold)
         ? Math.round((g.subtotal * (+p.discount || 0)) / 100)
@@ -324,7 +324,9 @@ function planCaption(a) {
     "<b>" +
     price +
     "</b> · " +
-    (a.valid ? "Completa" : notes.join(" · ") || "Sem materiais")
+    (a.valid
+      ? ["Completa", ...notes].join(" · ")
+      : notes.join(" · ") || "Sem materiais")
   );
 }
 function scenarioCard(title, a, items, active) {
@@ -645,6 +647,55 @@ function budgetIssues(a) {
   }
   return problems.map((t) => "<p>" + esc(t) + "</p>").join("");
 }
+function proposalFields() {
+  return (
+    field(
+      "student",
+      "Aluno",
+      "",
+      "text",
+      'required maxlength=120 pattern=".*\\S.*"',
+    ) +
+    (s.clients.length
+      ? select(
+          "client",
+          "Responsável (opcional)",
+          [{ id: "", name: "Sem vínculo" }, ...s.clients],
+          "",
+        )
+      : "") +
+    '<p>Salve pelo nome do aluno. Depois, abra o orçamento para gerar o link de aprovação.</p><p id="budgetError" role="alert"></p>'
+  );
+}
+function quoteTerms(a) {
+  const minimums = [...a.groups]
+    .filter(([, g]) => g.short)
+    .map(([p]) => p.name + " · " + money(cents(p.minimum)));
+  return {
+    minimums,
+    terms: {
+      products: a.products,
+      margin: Number(list().finance.margin || 0),
+      vendors: Object.fromEntries(
+        [...a.groups].map(([p, g]) => [
+          p.id,
+          {
+            name: p.name,
+            threshold: cents(p.threshold),
+            discount: Number(p.discount || 0),
+            freight: g.extra,
+            minimum: 0,
+          },
+        ]),
+      ),
+    },
+  };
+}
+function minimumNotice(a) {
+  return [...a.groups.values()].some((g) => g.short)
+    ? "<p><b>Pedido mínimo ainda não atingido.</b> Informativo para a compra consolidada. Some os pedidos das famílias.</p>"
+    : "";
+}
 function partialBudget(lead) {
   const l = list();
   if (!l?.items.length) return notify("Adicione materiais à lista.");
@@ -693,6 +744,7 @@ function partialBudget(lead) {
       " · Fora do total " +
       omitted.length +
       budgetIssues(a) +
+      minimumNotice(a) +
       (!items.length
         ? "<p>Inclua pelo menos um material.</p>"
         : !omitted.length
@@ -700,7 +752,9 @@ function partialBudget(lead) {
           : sale <= 0
             ? "<p>Revise os descontos no Financeiro.</p>"
             : "");
-    return valid ? { lines: a.lines, cost, sale, omitted } : null;
+    return valid
+      ? { lines: a.lines, cost, sale, omitted, ...quoteTerms(a) }
+      : null;
   }
   const missing = l.items.flatMap((i, j) => (original.lines[j] ? [] : [j]));
   edit(
@@ -715,12 +769,7 @@ function partialBudget(lead) {
       ")</summary>" +
       rows.filter((_, j) => original.lines[j]).join("") +
       "</details>" +
-      (lead
-        ? "<p>" + esc(lead.contact.name) + "</p>"
-        : (s.clients.length
-            ? select("client", "Cliente", s.clients)
-            : "<p>Cadastre um cliente em Clientes antes de salvar.</p>") +
-          field("student", "Aluno", "", "text", "required maxlength=120")),
+      (lead ? "<p>" + esc(lead.contact.name) + "</p>" : proposalFields()),
     async (v) => {
       if (
         list() !== l ||
@@ -732,11 +781,18 @@ function partialBudget(lead) {
         return false;
       }
       const result = preview();
-      if (!result) return false;
+      if (!result) {
+        $("partialTotal").insertAdjacentHTML(
+          "beforeend",
+          "<p role=alert>Não foi possível salvar. Revise a inclusão dos itens, entrega e total.</p>",
+        );
+        $("partialTotal").scrollIntoView({ block: "center" });
+        return false;
+      }
       let client = lead
         ? s.clients.find((c) => c.leadId === lead.id)
         : find(s.clients, v.client);
-      if (!lead && (!client || !v.student.trim())) {
+      if (!lead && ((v.client && !client) || !v.student.trim())) {
         notify("Confira o cliente e o aluno.");
         return false;
       }
@@ -749,14 +805,14 @@ function partialBudget(lead) {
         )
       )
         return false;
-      if (!client) {
+      if (lead && !client) {
         client = { id: uid(), leadId: lead.id, name: lead.contact.name };
         s.clients.push(client);
       }
       s.deals.unshift({
         ...result,
         id: uid(),
-        client: client.id,
+        client: client?.id || "",
         student: lead ? lead.contact.name : v.student.trim(),
         ...(lead ? { leadId: lead.id } : {}),
         name: l.name,
@@ -780,16 +836,23 @@ function budget() {
   if (!list()) return go(1);
   const { a, sale, cost } = calc();
   if (a.missing) return partialBudget();
-  if (!a.valid || sale < 0)
-    return notify("Confira preços, descontos e mínimos no comparativo.");
-  if (!s.clients.length) return notify("Cadastre um cliente primeiro.");
+  if (!a.valid || sale <= 0)
+    return notify("Confira preços, entrega e descontos no comparativo.");
+  const token = box.token,
+    source = list();
   edit(
     "Novo orçamento • " + money(sale),
-    select("client", "Cliente", s.clients) +
-      field("student", "Aluno", "", "text", "required"),
+    budgetIssues(a) + minimumNotice(a) + proposalFields(),
     (v) => {
+      if (token !== box.token || list() !== source || !v.student.trim()) {
+        $("budgetError").textContent =
+          "Confira o aluno e reabra o orçamento se a lista mudou.";
+        return false;
+      }
       s.deals.unshift({
-        ...v,
+        client: v.client || "",
+        student: v.student.trim(),
+        ...quoteTerms(a),
         id: uid(),
         name: list().name,
         list: list().id,
@@ -807,6 +870,12 @@ function budget() {
 function deals() {
   const a = s.deals.filter((d) => (page === 6 ? stage(d) < 2 : stage(d) >= 2));
   return (
+    (page === 6 &&
+    aiOnly &&
+    window.milleboxTest.budgetDemo &&
+    !s.lists.some((l) => l.budgetDemo)
+      ? button("Testar 25 de 27 itens", "budgetDemo", "soft")
+      : "") +
     (page === 6
       ? list()
         ? picker() +
@@ -824,8 +893,8 @@ function deals() {
       .map((d) =>
         panel(
           esc(d.student) + " · " + money(d.sale),
-          `${esc(find(s.clients, d.client)?.name)} · ${esc(d.name)} · ${date(d.time)}
- <p>${esc(d.state)}</p>${d.omitted?.length ? "<p>" + esc(omittedText(d)).replaceAll("\n", "<br>") + "</p>" : ""}${stage(d) >= 0 && stage(d) < 7 ? button("WhatsApp", "message:deal:" + d.id, "soft") : ""}${smartDetails(d)}${page === 7 ? receiptButton(d) + deliveryCard(d) : ""}<details><summary>Materiais</summary>${d.lines.map((i) => `<div>${esc(i.store)} · ${esc(i.qty)} × ${esc(i.name)}</div>`).join("")}</details>${button("Atualizar status", "stage:" + d.id)}`,
+          `${esc(find(s.clients, d.client)?.name || "Sem vínculo")} · ${esc(d.name)} · ${date(d.time)}
+ <p>${esc(d.state)}</p>${d.omitted?.length ? "<p>" + esc(omittedText(d)).replaceAll("\n", "<br>") + "</p>" : ""}${stage(d) >= 0 && stage(d) < 7 ? button("WhatsApp", "message:deal:" + d.id, "soft") : ""}${d.minimums?.length ? "<p>Mínimo para compra consolidada · " + esc(d.minimums.join(", ")) + "</p>" : ""}${page === 6 ? button("Link de aprovação", "approval:" + d.id) + button("Baixar orçamento", "fileBudget:" + d.id, "soft") : ""}${smartDetails(d)}${page === 7 ? receiptButton(d) + deliveryCard(d) : ""}<details><summary>Materiais</summary>${d.lines.map((i) => `<div>${esc(i.store)} · ${esc(i.qty)} × ${esc(i.name)}</div>`).join("")}</details>${button("Atualizar status", "stage:" + d.id)}`,
         ),
       )
       .join("") +

@@ -23,6 +23,7 @@ function purchaseGroups(orders) {
         throw Error();
       const group = suppliers.get(vendor) || {
         store,
+        vendor,
         total: 0,
         items: new Map(),
       };
@@ -43,6 +44,19 @@ function purchaseGroups(orders) {
     }
   }
   return [...suppliers.values()];
+}
+function purchaseMinimum(g) {
+  const minimum = cents(find(s.suppliers, g.vendor)?.minimum);
+  if (!minimum) return "";
+  return (
+    "<p>Mínimo de compra · " +
+    money(minimum) +
+    " · " +
+    (g.total >= minimum
+      ? "Mínimo atingido"
+      : "Faltam " + money(minimum - g.total)) +
+    "</p>"
+  );
 }
 function purchaseCSV(group) {
   const rows = [
@@ -98,12 +112,13 @@ function purchaseDialog() {
           .map((g) =>
             panel(
               esc(g.store) + " · " + money(g.total),
-              [...g.items.values()]
-                .map(
-                  (i) =>
-                    `<p><b>${i.qty} × ${esc(i.name)}</b><br>${money(i.unit)} por unidade · ${money(i.unit * i.qty)}</p>`,
-                )
-                .join("") +
+              purchaseMinimum(g) +
+                [...g.items.values()]
+                  .map(
+                    (i) =>
+                      `<p><b>${i.qty} × ${esc(i.name)}</b><br>${money(i.unit)} por unidade · ${money(i.unit * i.qty)}</p>`,
+                  )
+                  .join("") +
                 '<button type="button" class="soft">Baixar CSV deste fornecedor</button>',
             ),
           )

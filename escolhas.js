@@ -203,7 +203,7 @@
    .join("")}<strong id="qty${i}"></strong></article>`,
         )
         .join("") +
-      "<h2>Resumo das escolhas</h2><div id=summary></div><label>Observações do responsável<textarea id=comments maxlength=1000></textarea></label><p>Esta aprovação não confirma compra nem pagamento.</p><p id=total role=status></p><button id=approve disabled>Confirmar escolhas e enviar orçamento</button>";
+      "<h2>Resumo das escolhas</h2><div id=summary></div><label>Observações do responsável<textarea id=comments maxlength=1000></textarea></label><p>Esta aprovação não confirma compra nem pagamento.</p><p id=total role=status></p><button id=approve disabled>Aprovar orçamento e enviar escolhas</button>";
     root.oninput = (e) => {
       const t = e.target;
       if (!t.hasAttribute("data-i")) return;
