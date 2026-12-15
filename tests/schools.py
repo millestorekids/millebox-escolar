@@ -35,7 +35,7 @@ with ExitStack() as stack, sync_playwright() as w:
    r.fulfill(body=body,content_type='application/json')
   def admin(r):
    v=r.request.post_data_json
-   assert v['sid']=='pilot31_test' and r.request.headers['authorization']=='Bearer mock'
+   assert v['sid'] in ('pilot31_test','pilot31_other') and r.request.headers['authorization']=='Bearer mock'
    rpc(r,'admin')
   p.route("**/rpc/mb_school_admin",admin)
  p.evaluate("s.schools.push({id:'test',name:'Escola Exemplo',state:'Parceira'});go(4)")
@@ -151,3 +151,51 @@ with ExitStack() as stack, sync_playwright() as w:
  assert p.evaluate('s.lists')==imported
  print("OK revogação e cancelamento da importação")
  print("OK convite, revisão, importação, isolamento HTML, uso único e duplicidade")
+ # Expirar o convite entre a revisão e a confirmação.
+ p.click('#schoolCreate')
+ expiring=p.input_value('[aria-label=Convite]')
+ q.goto(expiring)
+ q.wait_for_selector('form')
+ q.fill('[name=year]','2027')
+ q.fill('[name=grade]','3º ano')
+ q.fill('textarea','3 livros')
+ q.click('#send')
+ assert q.inner_text('#send')=='Confirmar envio'
+ if pilot:
+  db.stdin.write(json.dumps({'rpc':'expireFixture'})+'\n')
+  db.stdin.flush()
+  assert json.loads(db.stdout.readline())==1
+ else:
+  q.evaluate('''() => {
+   const now=Date.now()+8*86400000;
+   Date.now=()=>now;
+  }''')
+ q.click('#send')
+ q.wait_for_selector('text=Envio não confirmado')
+ assert q.input_value('textarea')=='3 livros'
+ p.click('#form footer button:last-child')
+ panel()
+ assert p.locator('[data-approve]').count()==0
+ assert p.evaluate('s.lists')==imported
+ print('OK expiração durante a revisão sem importação')
+ if pilot:
+  # Uma resposta atrasada não pode publicar o link em outro painel.
+  p.evaluate("""() => {
+   const original=schoolAdmin;
+   schoolAdmin=async (...args)=>{
+    try { return await original(...args); }
+    finally { if(args[0]==='create') window.createFinished=true; }
+   };
+  }""")
+  held=[]
+  p.route("**/rpc/mb_school_admin",lambda r:held.append(r),times=1)
+  with p.expect_request("**/rpc/mb_school_admin"):
+   p.click('#schoolCreate')
+  p.click('#form footer button:last-child')
+  p.evaluate("s.schools.push({id:'other',name:'Outra escola',state:'Parceira'});go(4)")
+  p.click('[data-act="schoolPortal:other"]')
+  p.wait_for_selector('#schoolCreate')
+  with p.expect_response("**/rpc/mb_school_admin"):
+   admin(held[0])
+  p.wait_for_function('window.createFinished === true')
+  assert p.locator('[aria-label=Convite]').count()==0, 'Link de outra escola exibido'

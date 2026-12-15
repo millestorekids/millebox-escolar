@@ -114,8 +114,10 @@ async function schoolPanel(sid) {
     () => {},
     "Fechar",
   );
+  // O diálogo é reutilizado quando o gestor troca de escola.
+  const link = $("schoolLink");
   const valid = () =>
-    session && find(s.schools, sid) === school && modal.open && $("schoolLink");
+    session && find(s.schools, sid) === school && modal.open && link.isConnected;
   $("schoolCreate").onclick = async (e) => {
     const b = e.currentTarget;
     b.disabled = true;
@@ -128,7 +130,7 @@ async function schoolPanel(sid) {
       });
       if (!valid()) return;
       const url = location.origin + "/escola.html#" + secret;
-      $("schoolLink").innerHTML =
+      link.innerHTML =
         '<p>Copie agora. O link não será exibido novamente.</p><input readonly aria-label="Convite" value="' +
         esc(url) +
         '"><button type="button" id="copySchool">Copiar link</button> <a target="_blank" rel="noopener noreferrer" href="' +
@@ -139,7 +141,7 @@ async function schoolPanel(sid) {
           await navigator.clipboard.writeText(url);
           notify("Link copiado");
         } catch {
-          $("schoolLink").querySelector("input").select();
+          if (valid()) link.querySelector("input").select();
         }
       };
     } catch {

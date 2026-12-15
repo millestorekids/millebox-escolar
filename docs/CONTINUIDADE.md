@@ -32,3 +32,9 @@ Em 56f0cde, com a requisição suspensa, os campos ainda aceitavam alterações 
 Em f4ecbaa, uma lista de 250001 bytes chegava à confirmação apesar do limite de 250000 bytes da função SQL. O formulário agora verifica o tamanho em UTF-8 com os separadores de jsonb::text antes da confirmação. Se a estrutura do documento mudar, atualizar a contagem de separadores em escola.js.
 
 Os testes local e integrado passaram. Verificaram a recusa de 501 linhas, quantidade 10000, descrição de 241 caracteres e documento de 250001 bytes. O caso válido de 250000 bytes percorreu envio, revisão e importação. Todas as 500 descrições e quantidades foram comparadas com a origem, incluindo acentos e quantidades de 9999. A consulta pública de configuração continuou retornando HTTP 403.
+
+### Troca de escola durante a criação de convite
+
+Em 00767b9, atrasar a resposta de criação, fechar o painel e abrir outra escola exibia o link da primeira na segunda. O teste integrado reproduziu a falha. Agora a resposta só atualiza o painel original enquanto estiver aberto. Fechar o diálogo não cancela uma criação já enviada. Se necessário, reabrir a escola original e revogar o convite pendente.
+
+Passaram os testes de troca de escola com resposta atrasada no piloto isolado e de expiração entre revisão e confirmação nos dois modos. A lista digitada foi preservada e nenhuma nova lista ficou disponível para importar após o vencimento. O acesso ao config.js público continuou retornando HTTP 403.

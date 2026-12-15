@@ -49,7 +49,12 @@ if (process.argv.includes("--bridge")) {
   for await (const line of createInterface({ input: process.stdin })) {
     const { rpc, payload } = JSON.parse(line);
     let result;
-    if (rpc === "admin") {
+    if (rpc === "expireFixture") {
+      await db.exec("reset role");
+      result = (await db.query(
+        "update millebox_portal.school_invitations set expires=now()-interval '1 minute' where school='pilot31_test' and not revoked and submission is null returning id",
+      )).rows.length;
+    } else if (rpc === "admin") {
       await user(a);
       result = (await db.query(
         "select public.mb_school_admin($1,$2,$3) as x",
