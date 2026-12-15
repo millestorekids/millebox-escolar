@@ -18,7 +18,7 @@ function choiceSnapshot(l, customer) {
   const lines = l.items.map((i, index) => {
     const options = (
       variants(i).length || i.primaryVariant
-        ? budgetVariants(i)
+        ? budgetVariants(i, ps)
         : [
             {
               name: i.name,

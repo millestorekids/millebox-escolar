@@ -44,18 +44,20 @@ function originalOffers(i) {
       photos: i.photos || []
     }));
 }
-function budgetVariants(i) {
+function budgetVariants(i, vendors) {
   const options = usableVariants(i);
-  if (String(i.primaryVariant || "").startsWith("original.")) {
-    const original = find(originalOffers(i), i.primaryVariant);
-    if (original) options.unshift(original);
+  // As variações substituem somente a oferta do mesmo fornecedor.
+  const represented = new Set(options.map(variantStore));
+  for (const original of originalOffers(i, vendors)) {
+    if (original.id === i.primaryVariant || !represented.has(original.supplier))
+      options.push(original);
   }
   return options;
 }
-function variantItem(i, respectPrimary = false) {
+function variantItem(i, respectPrimary = false, vendors) {
   if (!variants(i).length && !i.primaryVariant) return i;
   const x = { ...i, prices: {}, entries: {}, winner: undefined, options: {} };
-  for (const v of budgetVariants(i)) {
+  for (const v of budgetVariants(i, vendors)) {
     if (respectPrimary && i.primaryVariant && i.primaryVariant !== v.id) continue;
     const id = variantStore(v);
     if (!x.options[id] || x.options[id].cost > v.cost) {
@@ -97,7 +99,7 @@ function openVariants(i) {
     .join("");
   edit(
     "Opções • " + esc(i.name),
-    `<div class=pick>${status}</div>${originals}<p>Com variações, o automático compara as variações válidas. Selecione o original para usar o preço da cotação. Observações são internas.</p><div class=bar>${button("＋ Variação", "variant:" + i.id)}${button("Fotos do item (" + (i.photos || []).length + ")", "photos:" + i.id, "soft")}</div>${cards}`,
+    `<div class=pick>${status}</div>${originals}<p>O automático compara as variações válidas de cada fornecedor e usa o preço original das lojas sem variação válida. Observações são internas.</p><div class=bar>${button("＋ Variação", "variant:" + i.id)}${button("Fotos do item (" + (i.photos || []).length + ")", "photos:" + i.id, "soft")}</div>${cards}`,
     () => {},
     "Concluir",
   );

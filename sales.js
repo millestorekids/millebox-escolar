@@ -89,14 +89,13 @@ function offers(i, ps = comparisonStores()) {
     )
     .sort((a, b) => i.prices[a.id] - i.prices[b.id]);
 }
-function plan(ps, manual = false, items = list().items) {
+function plan(ps, manual, prepared) {
   const groups = new Map(),
     lines = [];
   let products = 0,
     extra = 0,
     missing = 0;
-  for (const [j, original] of items.entries()) {
-    const i = variantItem(original, true);
+  for (const [j, i] of prepared.entries()) {
     const a = offers(i, ps).sort(
         (x, y) =>
           i.prices[x.id] * (1 - (+x.threshold ? 0 : +x.discount || 0) / 100) -
@@ -149,8 +148,9 @@ function plan(ps, manual = false, items = list().items) {
   };
 }
 function scenarios(items = list().items) {
-  const evaluate = (stores, manual) => plan(stores, manual, items);
   const ps = comparisonStores(),
+    prepared = items.map((i) => variantItem(i, true, ps)),
+    evaluate = (stores, manual) => plan(stores, manual, prepared),
     single = ps.map((p) => evaluate([p])),
     split = evaluate(ps);
   let best = null;
@@ -177,12 +177,86 @@ function scenarios(items = list().items) {
 function comparisonCost(a) {
   return a.valid ? money(a.total) : "Inviável ou incompleta";
 }
+function supplierTotals(l, ps, selected) {
+  const rows = l.items.map((i) => variantItem(i, false, ps));
+  const totals = ps.map((p) => {
+    const { done, out, total } = progress(l, p);
+    let sum = 0,
+      count = 0,
+      submitted = 0;
+    for (const [j, i] of rows.entries()) {
+      const raw = l.items[j].prices[p.id];
+      if (Number.isFinite(raw)) submitted += cents(raw) * i.qty;
+      if (offers(i, [p]).length) {
+        sum += cents(i.prices[p.id]) * i.qty;
+        count++;
+      }
+    }
+    const picked = selected.lines.filter((x) => x?.id === p.id);
+    return {
+      name: p.name,
+      sum,
+      count,
+      submitted,
+      quoted: done - out,
+      out,
+      pending: total - done,
+      picked: picked.length,
+      selected: picked.reduce((n, x) => n + x.cost, 0),
+    };
+  });
+  return { rows, totals };
+}
+function supplierBreakdown(t) {
+  return `<b>${money(t.sum)}</b> · ${t.count} com oferta válida<br>
+    <small>${t.quoted} cotados · ${t.out} indisponíveis · ${t.pending} pendentes<br>
+    Cotação original: ${money(t.submitted)}<br>
+    Compra: ${t.picked} selecionados · ${money(t.selected)}</small>`;
+}
+function supplierCell(original, i, p, lo) {
+  const id = p.id,
+    raw = original.prices[id],
+    value = i.prices[id];
+  const amount = (price) =>
+    money(cents(price)) +
+    "<br><small>Total " +
+    money(cents(price) * i.qty) +
+    "</small>";
+  if (offers(i, [p]).length) {
+    const extra =
+      i.options && raw !== value && Number.isFinite(raw)
+        ? "<br><small>Original · " + money(cents(raw)) + "</small>"
+        : "";
+    return (
+      '<td class="' +
+      (value === lo ? "low" : "") +
+      '">' +
+      amount(value) +
+      extra +
+      "</td>"
+    );
+  }
+  const note =
+    raw === null
+      ? "Sem estoque"
+      : raw === undefined
+        ? "Pendente"
+        : !currentOffer(original, p)
+          ? "Referência vencida ou sem validade"
+          : details(original, p).alternative
+            ? "Alternativa a revisar · " + esc(details(original, p).alternative)
+            : "Revisar oferta";
+  return (
+    "<td>" + (Number.isFinite(raw) ? amount(raw) + "<br>" : "") + note + "</td>"
+  );
+}
 function compare() {
   const l = list(),
     ps = comparisonStores();
   if (!l) return empty("Cadastrar lista", 1);
   if (!ps.length) return empty("Cadastrar fornecedor", 3);
   const { single, split, best, recommended, selected } = scenarios();
+  const { rows, totals: bySupplier } = supplierTotals(l, ps, selected);
   const integral = single.filter((a) => a.valid).map((a) => a.total);
   return (
     picker() +
@@ -199,23 +273,23 @@ function compare() {
       `<div class=scroll><table><tr>${["Item", "Qtd.", ...ps.map((p) => p.name), "Menor", "Maior", "Diferença", "Recomendado", "Selecionado"].map((t) => "<th>" + esc(t) + "</th>").join("")}</tr>
  ${l.items
    .map((original, j) => {
-     const i = variantItem(original);
-     const a = offers(i),
+     const i = rows[j];
+     const a = offers(i, ps),
        lo = i.prices[a[0]?.id],
        hi = i.prices[a.at(-1)?.id];
      return `<tr><td>${esc(i.name)}</td><td>${i.qty}</td>${ps
-       .map((p) => {
-         const v = i.prices[p.id];
-         return `<td class="${currentOffer(i, p) && !details(i, p).alternative && Number.isFinite(v) && v === lo ? "low" : ""}">${!currentOffer(i, p) ? "Referência vencida ou sem validade" : details(i, p).alternative ? "Alternativa a revisar · " + esc(details(i, p).alternative) : v === null ? "Sem estoque" : v === undefined ? "Pendente" : money(cents(v)) + "<br><small>Total " + money(cents(v) * i.qty) + "</small>"}</td>`;
-       })
+       .map((p) => supplierCell(original, i, p, lo))
        .join("")}
  ${[lo, hi, hi - lo].map((v) => "<td>" + (Number.isFinite(v) ? money(cents(v)) : "—") + "</td>").join("")}
  <td>${esc(recommended?.lines[j]?.store || "—")}</td><td>${i.options ? button(selected.lines[j]?.name ? (original.primaryVariant ? "★ " : "") + esc(selected.lines[j].name) + " · " + money(selected.lines[j].cost / original.qty) : "Revisar opções", "options:" + i.id, "soft") : select("winner", "", [{ id: "", name: "Auto · " + (recommended.lines[j]?.store || "—") }, ...a, ...(i.winner && !find(a, i.winner) ? [{ id: i.winner, name: "Rever escolha" }] : [])], i.winner, 'data-win="' + i.id + '"')}</td></tr>`;
    })
-   .join("")}</table></div>`,
+   .join(
+     "",
+   )}<tfoot><tr><th colspan="2">Total por fornecedor</th>${bySupplier.map((t) => "<td>" + supplierBreakdown(t) + "</td>").join("")}<td colspan="5"></td></tr></tfoot></table></div>
+ <p>O total soma quantidade × preço válido de cada material, antes de descontos e logística. A cotação original soma os preços registrados, inclusive os que exigem revisão. A compra considera apenas os itens selecionados.</p>`,
     ) +
     panel(
-      "Compras por fornecedor",
+      "Compra selecionada por fornecedor",
       shopping(selected) + button("Ver financeiro", "go:8"),
     )
   );
@@ -228,7 +302,7 @@ function shopping(a) {
           p,
           g,
         ]) => `<article><b>${esc(p.name)} · ${money(g.subtotal - g.discount + g.extra)}</b>
- <p>Desconto ${money(g.discount)} · Logística ${money(g.extra)} ${g.short ? "⚠ Abaixo do mínimo" : ""} ${g.blocked ? "⚠ Sem entrega ou retirada" : ""}</p>
+ <p>${g.items.length} selecionados para compra · Desconto ${money(g.discount)} · Logística ${money(g.extra)} ${g.short ? "⚠ Abaixo do mínimo" : ""} ${g.blocked ? "⚠ Sem entrega ou retirada" : ""}</p>
  ${g.items.map((i) => `<div>${i.qty} × ${esc(i.options ? labelOption(i.options[p.id]) : i.name)}</div>`).join("")}</article>`,
       )
       .join("") + `<p>${a.missing} sem oferta · ${comparisonCost(a)}</p>`
@@ -293,6 +367,20 @@ function finance() {
     (list()
       ? picker() +
         panel(
+          "Cotações por fornecedor",
+          "<p>Valores brutos por loja. Somente os itens selecionados entram no custo da lista.</p>" +
+            supplierTotals(list(), comparisonStores(), calc().a)
+              .totals.map(
+                (t) =>
+                  "<article><h3>" +
+                  esc(t.name) +
+                  "</h3>" +
+                  supplierBreakdown(t) +
+                  "</article>",
+              )
+              .join(""),
+        ) +
+        panel(
           "Custos adicionais e serviço",
           `<small>Valores em reais. O acréscimo incide sobre o custo líquido dos produtos. A margem é o lucro dividido pela venda. Os custos são repassados ao cliente.</small><div id=costs class=grid>${Object.entries(
             costs,
@@ -341,7 +429,13 @@ function partialBudget(lead) {
     reasons.push("Fora deste orçamento", "Responsável fornecerá");
     return select(
       "include" + j,
-      j + 1 + " · " + esc(item.qty) + " × " + esc(item.name) + (item.primaryVariant ? " · " + primarySummary(item) : ""),
+      j +
+        1 +
+        " · " +
+        esc(item.qty) +
+        " × " +
+        esc(item.name) +
+        (item.primaryVariant ? " · " + primarySummary(item) : ""),
       choices(reasons),
       reasons[0],
       "data-part",

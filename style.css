@@ -797,3 +797,7 @@ main header { flex-wrap: wrap; }
 header #syncInfo, header #syncNow { min-height: 38px; font-size: .8rem; padding: 7px 10px; }
 #status[data-alert="true"]:before { background: #b44526; }
 @media(max-width:620px){header #syncInfo, header #syncNow {width:38px;font-size:20px;padding:0;} header strong {max-width:calc(100% - 160px);} main header {row-gap:3px;}}
+tfoot td, tfoot th {background:#e0f4ef;color:#134542;vertical-align:top;border-top:2px solid #158077}
+dialog:has(#cloudReport) {width:min(96%,1280px)}
+#cloudReport .scroll {max-height:60dvh}
+#cloudReport table tbody tr:first-child th {position:sticky;top:0;background:#e0f4ef}

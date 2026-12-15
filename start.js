@@ -7,6 +7,7 @@ document.addEventListener("click", async (e) => {
   const row = b.closest("[data-item]");
   try {
     switch (op) {
+      case "cloudMap": return await previewMap(b);
       case "message":
         return composeMessage(k, id);
       case "bank":
