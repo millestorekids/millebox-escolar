@@ -2,7 +2,11 @@
 
 ## V3.1 • Portal das Escolas
 
-Base 51d2bbb. A consulta pública a config.js retornou HTTP 403 no ambiente de desenvolvimento. A ativação em produção continua sem confirmação. A resposta da função pública do Supabase registrada anteriormente não confirma as permissões administrativas. Não reaplicar a migração 007 em produção.
+**Publicado e validado pelo usuário em produção.** A main recebeu as seis correções até 8e2c9e9. O usuário confirmou que o botão aparece e que o Portal das Escolas funciona. A revisão de retenção e limites de tráfego segue sem registro de conclusão.
+
+### Histórico anterior à publicação
+
+Base 51d2bbb. A consulta pública a config.js retornou HTTP 403 no ambiente de desenvolvimento. Naquele momento, a ativação ainda não havia sido confirmada. A resposta da função pública do Supabase registrada anteriormente não confirma as permissões administrativas. Não reaplicar a migração 007 em produção.
 
 Passaram os dois cenários abaixo com Chromium, Playwright e PGlite 0.6.3 disponível ao Node. Executar na raiz, sem MB_TEST_URL.
 
