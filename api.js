@@ -45,6 +45,7 @@ async function refresh() {
 async function req(path, opts = {}) {
   if (
     aiOnly &&
+    !(window.milleboxTest.quotePreview && path==="/rest/v1/rpc/mb_pilot009_admin" && opts.method==="POST") &&
     !(window.milleboxTest.schoolPilot && path === "/rest/v1/rpc/mb_school_admin" && opts.method === "POST") &&
     ![
       "/auth/v1/token?grant_type=password",

@@ -2,7 +2,10 @@
   const $ = (id) => document.getElementById(id),
     root = $("estimate"),
     status = $("feedback"),
-    secret = location.hash.slice(1),
+    pilot =
+      window.milleboxTest?.quotePreview &&
+      location.hash.startsWith("#teste009-"),
+    secret = location.hash.slice(pilot ? 10 : 1),
     cfg = window.milleboxTest;
   const esc = (x) =>
     String(x ?? "")
@@ -48,20 +51,24 @@
       Math.round((goods * doc.margin) / 100) +
       doc.fixed -
       doc.discount;
-    return { sale, adjust: sale - base };
+    return { sale, cost: goods + extra, adjust: sale - base };
   }
   async function rpc(op, payload = {}) {
     if (local)
       return op === "photo" ? { photo: photos[payload.id] } : simulate();
-    const r = await fetch(cfg.url + "/rest/v1/rpc/mb_choices", {
-      method: "POST",
-      headers: { apikey: cfg.key, "Content-Type": "application/json" },
-      body: JSON.stringify({ secret, op, payload }),
-      cache: "no-store",
-      redirect: "error",
-      referrerPolicy: "no-referrer",
-      signal: AbortSignal.timeout(30000),
-    });
+    const r = await fetch(
+      cfg.url +
+        (pilot ? "/rest/v1/rpc/mb_pilot009" : "/rest/v1/rpc/mb_choices"),
+      {
+        method: "POST",
+        headers: { apikey: cfg.key, "Content-Type": "application/json" },
+        body: JSON.stringify({ secret, op, payload }),
+        cache: "no-store",
+        redirect: "error",
+        referrerPolicy: "no-referrer",
+        signal: AbortSignal.timeout(30000),
+      },
+    );
     if (!r.ok) throw Error();
     const result = await r.json();
     if (result.error) throw Error();
@@ -98,7 +105,9 @@
     confirmed = true;
     root.replaceChildren();
     status.textContent =
-      "Escolhas recebidas • " +
+      (pilot
+        ? "Escolhas recebidas em homologação • "
+        : "Escolhas recebidas • ") +
       money(r.sale) +
       ". A equipe vai revisar a disponibilidade. Nenhum pagamento ou compra foi efetuado.";
   }
@@ -113,10 +122,24 @@
       const total = picks[i].reduce((a, b) => a + b, 0);
       $("qty" + i).textContent = total + " de " + l.qty + " selecionados";
       if (
-        total !== l.qty ||
+        (doc.flexible ? total > Math.max(999, l.qty) : total !== l.qty) ||
         picks[i].some((n) => !Number.isInteger(n) || n < 0)
       )
         valid = false;
+      if (doc.flexible) {
+        const card = $("qty" + i).closest("article");
+        card.classList.toggle("removed", total === 0);
+        card.querySelector("[data-remove]").textContent = total
+          ? "Retirar item"
+          : "Restaurar item";
+        const subtotal = l.options.reduce(
+          (v, o, j) => v + o.sale * picks[i][j],
+          0,
+        );
+        $("qty" + i).textContent = total
+          ? "Original " + l.qty + " · Agora " + total + " · " + money(subtotal)
+          : "Retirado do orçamento";
+      }
       l.options.forEach((o, j) => {
         const n = picks[i][j];
         if (n <= 0) return;
@@ -124,11 +147,18 @@
         html += `<article>${pics(o.photos.slice(0, 1))}<b>${esc(l.name)} · ${esc(o.name)}</b><p>${n} × ${money(o.sale)} = ${money(n * o.sale)}</p></article>`;
       });
     });
+    if (doc.flexible) {
+      valid = valid && base > 0;
+      $("warning").hidden = !picks.some((row) => row.every((q) => !q));
+    }
+    if (doc.flexible && !valid) $("adjust").textContent = "";
     summary.innerHTML = html;
     images(summary);
     $("total").textContent = valid
       ? "Produtos " + money(base) + " · calculando total…"
-      : "Distribua exatamente as quantidades solicitadas.";
+      : doc.flexible
+        ? "Escolha pelo menos um produto. Use quantidades inteiras de 0 a 999 ou até o total original se for maior."
+        : "Distribua exatamente as quantidades solicitadas.";
     if (!valid) return;
     try {
       const result = await rpc("price", { picks });
@@ -141,12 +171,40 @@
         money(result.adjust) +
         " · Total " +
         money(result.sale);
-      $("approve").disabled = local;
+      if (doc.flexible) {
+        const diff = doc.sale - result.sale;
+        $("total").textContent =
+          "Original " +
+          money(doc.sale) +
+          " · " +
+          (diff >= 0 ? "Economia " : "Acréscimo ") +
+          money(Math.abs(diff)) +
+          " · Total " +
+          money(result.sale);
+        $("adjust").textContent =
+          "Produtos " +
+          money(base) +
+          " · Ajustes de entrega, serviço e descontos " +
+          money(result.adjust);
+        if (result.sale <= 0 || !Number.isSafeInteger(result.sale)) {
+          $("total").textContent = "Total inválido. Revise as quantidades.";
+          return;
+        }
+      }
+      $("approve").disabled = local && !doc.flexible;
       $("approve").onclick = async () => {
         if (current !== revision || confirmed) return;
         root.inert = true;
         $("approve").disabled = true;
         try {
+          if (local && doc.flexible) {
+            parent.postMessage(
+              { simulation: true, picks, note: $("comments").value, ...result },
+              location.origin,
+            );
+            confirmed = true;
+            return;
+          }
           const response = await rpc("accept", {
             picks,
             note: $("comments").value,
@@ -167,6 +225,77 @@
         $("total").textContent =
           "Combinação indisponível ou falha de conexão. Revise suas escolhas ou fale com a equipe.";
     }
+  }
+  function setupFlexible() {
+    const cards = Array.from(root.querySelectorAll(":scope > article"));
+    root.insertAdjacentHTML(
+      "afterbegin",
+      '<p>Altere as quantidades ou retire o que já tem. Confira o valor antes de aprovar.</p><button class="soft" id="resetAll">Restaurar orçamento original</button>',
+    );
+    $("summary").insertAdjacentHTML(
+      "afterend",
+      '<p id="adjust"></p><p id="warning" hidden>Os materiais retirados deverão ser providenciados pela família conforme a lista escolar.</p>',
+    );
+    $("approve").textContent = local
+      ? "Simular aprovação"
+      : "Aprovar orçamento personalizado";
+    function restore(i, off = false) {
+      picks[i] = doc.lines[i].options.map((_, j) =>
+        off || j ? 0 : doc.lines[i].qty,
+      );
+      cards[i]
+        .querySelectorAll("input")
+        .forEach((el, j) => (el.value = picks[i][j]));
+    }
+    $("resetAll").onclick = () => {
+      cards.forEach((_, i) => restore(i));
+      update();
+    };
+    cards.forEach((card, i) => {
+      const l = doc.lines[i],
+        max = Math.max(999, l.qty);
+      card.querySelectorAll("input").forEach((el, j) => {
+        el.removeAttribute("name");
+        el.type = "number";
+        el.min = 0;
+        el.step = 1;
+        el.max = max;
+        el.value = picks[i][j];
+        el.inputMode = "numeric";
+        el.setAttribute(
+          "aria-label",
+          "Quantidade de " + l.options[j].name + " até " + max,
+        );
+        const bar = document.createElement("div");
+        bar.className = "stepper";
+        el.closest(".option").append(bar);
+        for (const delta of [-1, 1]) {
+          const b = document.createElement("button");
+          b.textContent = delta < 0 ? "−" : "+";
+          b.setAttribute(
+            "aria-label",
+            (delta < 0 ? "Diminuir " : "Aumentar ") + l.options[j].name,
+          );
+          b.onclick = () => {
+            el.value = Math.min(
+              max,
+              Math.max(0, Math.trunc(Number(el.value)) + delta),
+            );
+            el.dispatchEvent(new Event("input", { bubbles: true }));
+          };
+          bar.append(b);
+          if (delta < 0) bar.append(el);
+        }
+      });
+      card.insertAdjacentHTML(
+        "beforeend",
+        '<button class="soft removeItem" data-remove>Retirar item</button>',
+      );
+      card.querySelector("[data-remove]").onclick = () => {
+        restore(i, picks[i].some(Boolean));
+        update();
+      };
+    });
   }
   function show() {
     picks = doc.lines.map((l) => l.options.map((_, j) => (j ? 0 : l.qty)));
@@ -204,6 +333,7 @@
         )
         .join("") +
       "<h2>Resumo das escolhas</h2><div id=summary></div><label>Observações do responsável<textarea id=comments maxlength=1000></textarea></label><p>Esta aprovação não confirma compra nem pagamento.</p><p id=total role=status></p><button id=approve disabled>Aprovar orçamento e enviar escolhas</button>";
+    if (doc.flexible) setupFlexible();
     root.oninput = (e) => {
       const t = e.target;
       if (!t.hasAttribute("data-i")) return;
@@ -227,7 +357,8 @@
     return;
   }
   try {
-    if (!cfg?.choicesEnabled || !/^[a-f0-9]{64}$/.test(secret)) throw Error();
+    if ((!pilot && !cfg?.choicesEnabled) || !/^[a-f0-9]{64}$/.test(secret))
+      throw Error();
     doc = await rpc("open");
     if (doc.accepted) return done(doc);
     show();
