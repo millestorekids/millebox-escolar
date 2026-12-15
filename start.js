@@ -12,6 +12,7 @@ document.addEventListener("click", async (e) => {
       case "bank":
         return bankAction(k);
       case "shop": return await shopPanel();
+      case "cloudShop": return await shopFromCloud(b);
       case "publishKit": return await publishKit();
       case "schoolPortal": return await schoolPanel(k);
       case "family":

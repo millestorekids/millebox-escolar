@@ -117,17 +117,16 @@ function historyReview() {
     "Usar selecionados",
   );
 }
-function comparisonStores() {
-  const l = list();
+function comparisonStores(l = list(), suppliers = stores()) {
   return [
-    ...stores(),
-    ...(l?.items.some((i) => usableVariants(i).some((v) => !v.supplier))
+    ...suppliers,
+    ...(l?.items.some((i) => usableVariants(i, suppliers, l).some((v) => !v.supplier))
       ? [unassigned]
       : []),
     ...(l?.portalQuotes || [])
-      .filter((q) => find(stores(), q.sourceId))
+      .filter((q) => find(suppliers, q.sourceId))
       .map((q) => {
-        const p = find(stores(), q.sourceId);
+        const p = find(suppliers, q.sourceId);
         return {
           ...p,
           ...q,

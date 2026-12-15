@@ -8,7 +8,7 @@ const variants = (i) => i.variants || [];
 const labelOption = (v) =>
   [v.name, v.brand, v.model, v.color, v.theme].filter(Boolean).join(" · ");
 const unassigned = { id: "_variant", name: "Variações sem fornecedor" };
-function usableVariants(i) {
+function usableVariants(i, vendors = stores(), source = list()) {
   return variants(i).filter(
     (v) =>
       v.active &&
@@ -20,17 +20,17 @@ function usableVariants(i) {
       ) &&
       v.cost > 0 &&
       (!v.valid || v.valid >= spToday()) &&
-      (!v.supplier || find(stores(), v.supplier)) &&
+      (!v.supplier || find(vendors, v.supplier)) &&
       (!v.request ||
-        list().portalQuotes?.some((q) => q.id === "portal_" + v.request)),
+        source?.portalQuotes?.some((q) => q.id === "portal_" + v.request)),
   );
 }
 function variantStore(v) {
   return v.request ? "portal_" + v.request : v.supplier || unassigned.id;
 }
 // A referência acompanha o preço da oferta, sem copiar custos ou observações privadas.
-function originalOffers(i) {
-  return offers(i).filter(p => cents(i.prices[p.id]) > 0 &&
+function originalOffers(i, vendors = comparisonStores()) {
+  return offers(i, vendors).filter(p => cents(i.prices[p.id]) > 0 &&
     !(p.delivery === "Sem entrega" && p.pickup === "Sem retirada"))
     .map(p => ({
       id: "original." + p.id,

@@ -44,6 +44,8 @@ client.schoolPilot = process.env.VERCEL_ENV === "preview" &&
   !client.syncEnabled;
 client.schoolsEnabled = client.schoolPilot ||
   (client.syncEnabled && process.env.MB_SCHOOL_RELEASE === "schools-007");
+client.shopReadOnly = !client.syncEnabled && process.env.VERCEL_ENV === "preview" &&
+  process.env.VERCEL_GIT_COMMIT_REF === "feature/v32-loja";
 client.shopEnabled = client.syncEnabled && process.env.MB_SHOP_RELEASE === "shop-008";
 client.teamSync = client.syncEnabled && process.env.MB_TEAM_SYNC === "006";
 const config = "window.milleboxTest=" + JSON.stringify(client);

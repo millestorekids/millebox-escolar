@@ -1,3 +1,106 @@
+// Não passar caminhos arbitrários ao cliente. O Preview só lê a revisão mais recente
+// do próprio usuário e as fotos que ele selecionar, sem ativar a sincronização.
+function shopReadAllowed(owner) {
+  return (
+    aiOnly &&
+    window.milleboxTest.shopReadOnly === true &&
+    !!owner &&
+    owner === session?.user?.id &&
+    owner === box.owner
+  );
+}
+async function shopRead(owner, photo) {
+  if (!shopReadAllowed(owner)) throw Error();
+  await refresh();
+  if (!shopReadAllowed(owner)) throw Error();
+  const params = new URLSearchParams({
+    user_id: "eq." + owner,
+    select:
+      "user_id,revision,created_at,lists:payload->lists,schools:payload->schools,suppliers:payload->suppliers",
+    order: "revision.desc",
+    limit: "1",
+  });
+  if (photo !== undefined && !/^[a-f0-9-]{36}$/.test(photo)) throw Error();
+  const path =
+    photo === undefined
+      ? endpoint + "?" + params
+      : "/storage/v1/object/authenticated/mb-products/" +
+        encodeURIComponent(owner) +
+        "/" +
+        photo +
+        ".jpg";
+  const r = await fetch(URLBASE + path, {
+    method: "GET",
+    headers: headers(),
+    cache: "no-store",
+    redirect: "error",
+    signal: AbortSignal.timeout(30000),
+  });
+  if (!r.ok || !shopReadAllowed(owner)) throw Error();
+  return photo === undefined ? r.json() : r.blob();
+}
+async function shopFromCloud(b) {
+  const owner = session?.user.id;
+  b.disabled = true;
+  const status = $("cloudShopStatus");
+  status.textContent = "Consultando a última revisão…";
+  try {
+    const [row] = await shopRead(owner);
+    if (!b.isConnected || !modal.open || !shopReadAllowed(owner)) return;
+    if (!row) {
+      status.textContent =
+        "Nenhuma revisão nesta conta. Confira o login e a sincronização no app oficial.";
+      return;
+    }
+    if (row.user_id !== owner || !Number.isSafeInteger(row.revision))
+      throw Error();
+    const data = validate({
+      ...fresh(),
+      lists: row.lists,
+      schools: row.schools,
+      suppliers: row.suppliers,
+    });
+    const lists = data.lists.filter((l) => !l.archived && l.items.length);
+    if (!lists.length) {
+      status.textContent = "Nenhuma lista ativa com materiais nesta revisão.";
+      return;
+    }
+    const stamp = new Date(row.created_at).toLocaleString("pt-BR", {
+      timeZone: "America/Sao_Paulo",
+    });
+    edit(
+      "Listas da nuvem",
+      "<p>Somente leitura · revisão " +
+        row.revision +
+        " · " +
+        esc(stamp) +
+        " (SP)</p>" +
+        select(
+          "source",
+          "Lista para o kit",
+          lists.map((l) => ({
+            id: l.id,
+            name: l.name + " · " + l.items.length + " materiais",
+          })),
+        ) +
+        "<p>Os testes ficam neste navegador. Para atualizar os preços, consulte a nuvem outra vez. Fechar sem montar um kit mantém a vitrine como está.</p>",
+      (v) => {
+        if (!shopReadAllowed(owner)) return false;
+        const source = find(lists, v.source);
+        if (!source) return false;
+        publishKit({ source, data, owner, revision: row.revision });
+        return false;
+      },
+      "Preparar kit de teste",
+    );
+  } catch {
+    status.textContent =
+      "Falha na leitura. Confira a conexão, a conta e a sessão. Nenhum dado foi substituído.";
+  } finally {
+    b.disabled = false;
+  }
+}
+
 function shopScope() {
   const key = "shopScope:" + session.user.id;
   if (!localStorage.getItem(key)) localStorage.setItem(key, uid());
@@ -23,15 +126,21 @@ async function shopPanel() {
   );
   edit(
     "Loja virtual",
-    (aiOnly
-      ? "<p>Preview local • use dados fictícios e abra a vitrine neste navegador. Não compartilhe o link.</p>"
-      : "") +
+    (shopReadAllowed(session?.user.id)
+      ? "<p>Supabase em leitura • kits e pedidos só neste navegador. Use dados fictícios no checkout. Não compartilhe o link.</p>" +
+        button("Usar lista da nuvem", "cloudShop") +
+        '<p id="cloudShopStatus" role="status"></p>'
+      : aiOnly
+        ? "<p>Preview local • use dados fictícios e abra a vitrine neste navegador. Não compartilhe o link.</p>"
+        : "") +
       (list()
         ? "<p>Lista selecionada • " +
           esc(list().name) +
           "</p>" +
           button("Preparar kit", "publishKit")
-        : "<p>Cadastre uma lista com preços para começar.</p>") +
+        : shopReadAllowed(session?.user.id)
+          ? ""
+          : "<p>Cadastre uma lista com preços para começar.</p>") +
       "<h3>Vitrine · " +
       kits.length +
       '</h3><p><a id="storefront" href="' +
@@ -146,32 +255,43 @@ async function shopPanel() {
         }),
     );
 }
-function publishKit() {
-  const l = list(),
+function publishKit(snapshot) {
+  const l = snapshot?.source || list(),
     token = box.token;
   if (!l) return;
+  const source = snapshot?.data || s;
+  const suppliers = source.suppliers.filter((p) => p.state !== "Inativo");
+  const vendors = comparisonStores(l, suppliers);
   const rows = l.items.map((i) => {
-    const variantsHere = usableVariants(i);
+    const variantsHere = usableVariants(i, suppliers, l);
+    if (String(i.primaryVariant || "").startsWith("original.")) {
+      const original = find(originalOffers(i, vendors), i.primaryVariant);
+      if (original) variantsHere.unshift(original);
+    }
     if (i.primaryVariant && !find(variantsHere, i.primaryVariant)) return [];
-    variantsHere.sort((a,b) => Number(b.id === i.primaryVariant) - Number(a.id === i.primaryVariant) || a.cost - b.cost);
-    if (variants(i).length)
+    variantsHere.sort(
+      (a, b) =>
+        Number(b.id === i.primaryVariant) - Number(a.id === i.primaryVariant) ||
+        a.cost - b.cost,
+    );
+    if (variants(i).length || i.primaryVariant)
       return variantsHere.map((v) => {
         const id = variantStore(v);
         return {
           label: labelOption(v),
           cost: v.cost,
           id,
-          store: find(comparisonStores(), id)?.name || "Conferir",
+          store: find(vendors, id)?.name || "Conferir",
           photo: v.photos?.[0] || i.photos?.[0],
         };
       });
-    const p = offers(i)[0];
+    const p = offers(i, vendors)[0];
     if (!p) return [];
     const info = details(i, p);
     return [
       {
         label:
-          [info.brand || i.brand, i.model, i.color]
+          [info.found || info.brand || i.brand, i.model, i.color]
             .filter(Boolean)
             .join(" · ") || "Padrão",
         cost: cents(i.prices[p.id]),
@@ -181,11 +301,13 @@ function publishKit() {
       },
     ];
   });
-  const school = find(s.schools, l.school)?.name || "";
+  const school = find(source.schools, l.school)?.name || "";
   const input = (key, title, val) =>
     field(key, title, val || "", "text", 'required maxlength="100"');
   edit(
-    "Preparar kit para a loja",
+    snapshot
+      ? "Kit local • revisão " + snapshot.revision
+      : "Preparar kit para a loja",
     "<p>Confira os dados públicos. Use apenas descrições e fotos autorizadas. Kits sem todos os materiais devem ser identificados como parciais. Republicar substitui a oferta anterior.</p>" +
       input("title", "Nome público do kit", l.name) +
       input("school", "Escola", school) +
@@ -273,7 +395,12 @@ function publishKit() {
           let image = "";
           if (v["photo" + k])
             try {
-              image = await productImage(await readPhoto(x.photo), true);
+              image = await productImage(
+                snapshot
+                  ? await shopRead(snapshot.owner, x.photo)
+                  : await readPhoto(x.photo),
+                true,
+              );
             } catch {
               notify("Foto indisponível. Desmarque a foto ou sincronize.");
               return false;
@@ -297,18 +424,25 @@ function publishKit() {
       }
       if (internal.length < rows.length)
         catalog.title = "Parcial · " + catalog.title;
-      const doc = { list: l.id, catalog, internal };
+      const doc = {
+        list: snapshot ? "preview_" + l.id : l.id,
+        catalog,
+        internal,
+      };
       if (new Blob([JSON.stringify(doc)]).size > 2000000) {
         notify("Reduza o número de fotos.");
         return false;
       }
-      if (l !== list() || box.token !== token) {
+      if (
+        (snapshot ? !shopReadAllowed(snapshot.owner) : l !== list()) ||
+        box.token !== token
+      ) {
         notify("A lista mudou. Reabra a loja.");
         return false;
       }
       if (
         !confirm(
-          "Publicar " +
+          (aiOnly ? "Exibir apenas neste navegador: " : "Publicar ") +
             internal.length +
             " de " +
             rows.length +
@@ -324,6 +458,6 @@ function publishKit() {
         return false;
       }
     },
-    "Publicar kit",
+    aiOnly ? "Exibir na loja de teste" : "Publicar kit",
   );
 }
