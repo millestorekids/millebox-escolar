@@ -6,7 +6,15 @@
     review = document.querySelector("#review"),
     send = document.querySelector("#send");
   const local = !cfg.syncEnabled && !cfg.schoolPilot;
+  // Dois convites abertos na mesma aba diferem apenas pelo fragmento.
+  window.addEventListener("hashchange", () => {
+    if (location.hash.slice(1) === secret) return;
+    form.hidden = true;
+    form.reset();
+    location.reload();
+  });
   async function submit(doc = null) {
+    if (location.hash.slice(1) !== secret) return;
     if (!/^[a-f0-9]{64}$/.test(secret)) return;
     if (local) {
       const digest = await crypto.subtle.digest(
@@ -63,13 +71,13 @@
   };
   form.onsubmit = async (e) => {
     e.preventDefault();
+    if (send.disabled) return;
     const v = Object.fromEntries(new FormData(form));
     const rows = v.materials
-      .trim()
       .split(/\r?\n/)
-      .map((t) => t.trim())
-      .filter(Boolean);
-    const items = rows.map((t) => {
+      .map((text, index) => ({ text: text.trim(), line: index + 1 }))
+      .filter((row) => row.text);
+    const items = rows.map(({ text: t }) => {
       const m = t.match(/^([1-9]\d{0,3})\s+(?:[x×]\s+)?(.+)$/i);
       return m && { qty: Number(m[1]), name: m[2].trim() };
     });
@@ -78,8 +86,8 @@
       review.textContent =
         bad >= 0
           ? "Confira a linha " +
-            (bad + 1) +
-            ". Use quantidade e descrição de até 240 caracteres."
+            rows[bad].line +
+            ". Use quantidade de 1 a 9999 e descrição de até 240 caracteres."
           : "Confira a série e informe de 1 a 500 materiais.";
       return;
     }
@@ -89,8 +97,17 @@
       group: v.group.trim(),
       items,
     };
-    if (reviewed !== JSON.stringify(doc)) {
-      reviewed = JSON.stringify(doc);
+    const serialized = JSON.stringify(doc);
+    // A 007 mede jsonb::text em UTF-8. O PostgreSQL acrescenta espaços
+    // após cada separador dos objetos e do array, sem alterar as strings.
+    const spaces = 7 + items.length * 3 + (items.length - 1);
+    if (new TextEncoder().encode(serialized).length + spaces > 250000) {
+      review.textContent =
+        "A lista ultrapassa o tamanho máximo. Encurte as descrições dos materiais e revise novamente.";
+      return;
+    }
+    if (reviewed !== serialized) {
+      reviewed = serialized;
       review.textContent =
         items.length +
         " materiais\n" +
@@ -99,7 +116,9 @@
       send.textContent = "Confirmar envio";
       return;
     }
-    send.disabled = true;
+    const controls = form.querySelectorAll("input, textarea, button");
+    for (const control of controls) control.disabled = true;
+    send.textContent = "Enviando…";
     try {
       if (!(await submit(doc))?.ok) throw Error();
       form.hidden = true;
@@ -108,7 +127,9 @@
     } catch {
       review.textContent =
         "Envio não confirmado. Confira com a equipe antes de tentar novamente.";
-      send.disabled = false;
+      reviewed = "";
+      send.textContent = "Revisar lista";
+      for (const control of controls) control.disabled = false;
     }
   };
 })();

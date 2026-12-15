@@ -42,3 +42,30 @@ assert.deepEqual(await submit(key,doc),{ok:true});
 assert.equal(await submit(key,doc),null);
 await user(a);assert.deepEqual((await admin("list")).find(x=>!x.revoked).submission,doc);
 console.log("OK SQL, isolamento, permissões, revogação, envio único");
+
+// O piloto usa uma escola distinta das fixtures das verificações SQL acima.
+if (process.argv.includes("--bridge")) {
+  const { createInterface } = await import("node:readline");
+  for await (const line of createInterface({ input: process.stdin })) {
+    const { rpc, payload } = JSON.parse(line);
+    let result;
+    if (rpc === "expireFixture") {
+      await db.exec("reset role");
+      result = (await db.query(
+        "update millebox_portal.school_invitations set expires=now()-interval '1 minute' where school='pilot31_test' and not revoked and submission is null returning id",
+      )).rows.length;
+    } else if (rpc === "admin") {
+      await user(a);
+      result = (await db.query(
+        "select public.mb_school_admin($1,$2,$3) as x",
+        [payload.op, payload.sid, JSON.stringify(payload.params)],
+      )).rows[0].x;
+    } else {
+      assert.equal(rpc, "submit");
+      await db.exec("reset role;set role anon");
+      result = await submit(payload.secret, payload.doc);
+    }
+    console.log(JSON.stringify(result));
+  }
+}
+await db.close();

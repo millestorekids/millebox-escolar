@@ -38,11 +38,25 @@ async function schoolAdmin(op, sid, params = {}) {
       .filter((r) => r?.owner === owner && r.sid === sid)
       .sort((a, b) => b.expires.localeCompare(a.expires));
 }
+let schoolPanelRequest = 0;
 async function schoolPanel(sid) {
   const school = find(s.schools, sid);
   if (!school || school.state === "Inativa" || !session) return;
+  const request = ++schoolPanelRequest;
+  const originPage = page;
+  const previousDialog = $("form").firstElementChild;
+  const wasOpen = modal.open;
   const invites = await schoolAdmin("list", sid);
-  if (find(s.schools, sid) !== school) return;
+  // Uma consulta antiga não deve substituir a escola ou o diálogo atual.
+  if (
+    request !== schoolPanelRequest ||
+    page !== originPage ||
+    modal.open !== wasOpen ||
+    $("form").firstElementChild !== previousDialog ||
+    find(s.schools, sid) !== school ||
+    school.state === "Inativa" ||
+    !session
+  ) return;
   const pending = invites.filter(
     (r) => r.submission && !s.lists.some((l) => l.schoolInvite === r.id),
   );
@@ -114,8 +128,10 @@ async function schoolPanel(sid) {
     () => {},
     "Fechar",
   );
+  // O diálogo é reutilizado quando o gestor troca de escola.
+  const link = $("schoolLink");
   const valid = () =>
-    session && find(s.schools, sid) === school && modal.open && $("schoolLink");
+    session && find(s.schools, sid) === school && modal.open && link.isConnected;
   $("schoolCreate").onclick = async (e) => {
     const b = e.currentTarget;
     b.disabled = true;
@@ -128,7 +144,7 @@ async function schoolPanel(sid) {
       });
       if (!valid()) return;
       const url = location.origin + "/escola.html#" + secret;
-      $("schoolLink").innerHTML =
+      link.innerHTML =
         '<p>Copie agora. O link não será exibido novamente.</p><input readonly aria-label="Convite" value="' +
         esc(url) +
         '"><button type="button" id="copySchool">Copiar link</button> <a target="_blank" rel="noopener noreferrer" href="' +
@@ -139,7 +155,7 @@ async function schoolPanel(sid) {
           await navigator.clipboard.writeText(url);
           notify("Link copiado");
         } catch {
-          $("schoolLink").querySelector("input").select();
+          if (valid()) link.querySelector("input").select();
         }
       };
     } catch {

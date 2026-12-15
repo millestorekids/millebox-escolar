@@ -100,6 +100,8 @@ const worker = readFileSync("sw.js", "utf8")
 if (!worker.includes("?v=" + version)) throw Error("Versão offline ausente");
 mkdirSync("dist", { recursive: true });
 for (const file of assets) copyFileSync(file, "dist/" + file);
+if (!production && !client.syncEnabled && process.env.VERCEL_GIT_COMMIT_REF === "feature/variacao-principal")
+  copyFileSync("tests/cadernos.json", "dist/cadernos.json");
 writeFileSync("dist/config.js", config);
 writeFileSync("dist/index.html", html);
 writeFileSync(

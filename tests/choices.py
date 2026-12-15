@@ -49,6 +49,13 @@ with subprocess.Popen(['node','tests/portal.mjs','--bridge'],stdin=subprocess.PI
         p.fill('[name=description]',f'Estojo modelo {n}')
         p.fill('[name=amount]',str(n))
         p.click('dialog footer button:last-child')
+    p.locator('dialog [data-act^="primaryV:"]').nth(2).click()
+    assert p.evaluate("calc().a.lines[0].cost===3400")
+    assert p.evaluate("choiceSnapshot(list(),{}).lines[0].options[0].name==='Estojo modelo 34'")
+    p.locator('dialog [data-act^="primaryV:"]').first.click()
+    assert p.evaluate("calc().a.lines[0].cost===3900")
+    p.click('dialog [data-act^="autoV:"]')
+    assert p.evaluate("calc().a.lines[0].cost===2400")
     p.locator('dialog [data-act^="photos:"]').nth(2).click()
     picture=base64.b64decode(p.evaluate('''()=>{
        const canvas=document.createElement('canvas');canvas.width=420;canvas.height=360;

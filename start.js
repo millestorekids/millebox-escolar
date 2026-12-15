@@ -217,9 +217,20 @@ document.addEventListener("click", async (e) => {
       case "photos":
       case "variant":
       case "cloneV":
+      case "autoV":
+      case "primaryV":
       case "toggleV": {
         const i = find(list().items, k),
           v = find(variants(i), id);
+        if (op === "primaryV" || op === "autoV") {
+          if (op === "primaryV") {
+            if (!usableVariants(i).includes(v)) return openVariants(i);
+            i.primaryVariant = v.id;
+          } else delete i.primaryVariant;
+          save("Seleção de variação atualizada");
+          render();
+          return openVariants(i);
+        }
         if (op === "photos") return openPhotos(i, v);
         if (op === "toggleV") {
           v.active = !v.active;

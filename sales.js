@@ -96,7 +96,7 @@ function plan(ps, manual = false, items = list().items) {
     extra = 0,
     missing = 0;
   for (const [j, original] of items.entries()) {
-    const i = variantItem(original);
+    const i = variantItem(original, true);
     const a = offers(i, ps).sort(
         (x, y) =>
           i.prices[x.id] * (1 - (+x.threshold ? 0 : +x.discount || 0) / 100) -
@@ -188,7 +188,7 @@ function compare() {
     picker() +
     panel(
       "Cenários de compra",
-      `<p>Menor preço por item, com logística • ${comparisonCost(split)}</p>
+      `<p>Divisão por item com logística e variações selecionadas • ${comparisonCost(split)}</p>
  ${ps.map((p, j) => `<p>Somente ${esc(p.name)} ${p.portal ? esc(p.mode + " • " + p.lead + " • " + p.valid) : ""} • ${comparisonCost(single[j])}</p>`).join("")}
  <p>Melhor compra integral • ${integral.length ? esc(ps[single.findIndex((a) => a.valid && a.total === Math.min(...integral))].name) + " · " + money(Math.min(...integral)) : "Nenhuma oferta completa"}</p><b>Recomendação • ${comparisonCost(recommended)}</b>
  <p>Economia potencial frente à melhor compra integral • ${best && integral.length ? money(Math.min(...integral) - best.total) : "—"}</p>
@@ -210,7 +210,7 @@ function compare() {
        })
        .join("")}
  ${[lo, hi, hi - lo].map((v) => "<td>" + (Number.isFinite(v) ? money(cents(v)) : "—") + "</td>").join("")}
- <td>${esc(recommended?.lines[j]?.store || "—")}</td><td>${i.options ? esc(selected.lines[j]?.name || "Revisar opções") : select("winner", "", [{ id: "", name: "Auto · " + (recommended.lines[j]?.store || "—") }, ...a, ...(i.winner && !find(a, i.winner) ? [{ id: i.winner, name: "Rever escolha" }] : [])], i.winner, 'data-win="' + i.id + '"')}</td></tr>`;
+ <td>${esc(recommended?.lines[j]?.store || "—")}</td><td>${i.options ? button(selected.lines[j]?.name ? (original.primaryVariant ? "★ " : "") + esc(selected.lines[j].name) + " · " + money(selected.lines[j].cost / original.qty) : "Revisar opções", "options:" + i.id, "soft") : select("winner", "", [{ id: "", name: "Auto · " + (recommended.lines[j]?.store || "—") }, ...a, ...(i.winner && !find(a, i.winner) ? [{ id: i.winner, name: "Rever escolha" }] : [])], i.winner, 'data-win="' + i.id + '"')}</td></tr>`;
    })
    .join("")}</table></div>`,
     ) +
@@ -229,7 +229,7 @@ function shopping(a) {
           g,
         ]) => `<article><b>${esc(p.name)} · ${money(g.subtotal - g.discount + g.extra)}</b>
  <p>Desconto ${money(g.discount)} · Logística ${money(g.extra)} ${g.short ? "⚠ Abaixo do mínimo" : ""} ${g.blocked ? "⚠ Sem entrega ou retirada" : ""}</p>
- ${g.items.map((i) => `<div>${i.qty} × ${esc(i.name)}</div>`).join("")}</article>`,
+ ${g.items.map((i) => `<div>${i.qty} × ${esc(i.options ? labelOption(i.options[p.id]) : i.name)}</div>`).join("")}</article>`,
       )
       .join("") + `<p>${a.missing} sem oferta · ${comparisonCost(a)}</p>`
   );
@@ -273,7 +273,7 @@ function summary() {
         })
       : "—") +
     "</p>" +
-    `${a.valid ? "" : "<b>Prévia parcial</b>" + budgetIssues(a) + a.lines.map((line, j) => (line ? "" : "<p>Sem oferta válida • " + (j + 1) + " · " + esc(list().items[j].name) + "</p>")).join("")}
+    `${a.valid ? "" : "<b>Prévia parcial</b>" + budgetIssues(a) + a.lines.map((line, j) => (line ? "" : "<p>" + (list().items[j].primaryVariant ? "Revisar variação principal" : "Sem oferta válida") + " • " + (j + 1) + " · " + esc(list().items[j].name) + "</p>")).join("")}
  ${[
    ["Produtos líquidos", a.products],
    ["Logística das lojas", a.extra],
@@ -341,7 +341,7 @@ function partialBudget(lead) {
     reasons.push("Fora deste orçamento", "Responsável fornecerá");
     return select(
       "include" + j,
-      j + 1 + " · " + esc(item.qty) + " × " + esc(item.name),
+      j + 1 + " · " + esc(item.qty) + " × " + esc(item.name) + (item.primaryVariant ? " · " + primarySummary(item) : ""),
       choices(reasons),
       reasons[0],
       "data-part",
