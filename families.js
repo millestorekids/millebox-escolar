@@ -17,8 +17,8 @@ function choiceSnapshot(l, customer) {
     margin = Number(f.margin || 0);
   const lines = l.items.map((i, index) => {
     const options = (
-      variants(i).length
-        ? usableVariants(i)
+      variants(i).length || i.primaryVariant
+        ? budgetVariants(i)
         : [
             {
               name: i.name,

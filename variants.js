@@ -28,10 +28,34 @@ function usableVariants(i) {
 function variantStore(v) {
   return v.request ? "portal_" + v.request : v.supplier || unassigned.id;
 }
+// A referência acompanha o preço da oferta, sem copiar custos ou observações privadas.
+function originalOffers(i) {
+  return offers(i).filter(p => cents(i.prices[p.id]) > 0 &&
+    !(p.delivery === "Sem entrega" && p.pickup === "Sem retirada"))
+    .map(p => ({
+      id: "original." + p.id,
+      supplier: p.id,
+      storeName: p.name,
+      name: i.name,
+      brand: details(i,p).found || i.brand,
+      model: i.model,
+      color: i.color,
+      cost: cents(i.prices[p.id]),
+      photos: i.photos || []
+    }));
+}
+function budgetVariants(i) {
+  const options = usableVariants(i);
+  if (String(i.primaryVariant || "").startsWith("original.")) {
+    const original = find(originalOffers(i), i.primaryVariant);
+    if (original) options.unshift(original);
+  }
+  return options;
+}
 function variantItem(i, respectPrimary = false) {
   if (!variants(i).length && !i.primaryVariant) return i;
   const x = { ...i, prices: {}, entries: {}, winner: undefined, options: {} };
-  for (const v of usableVariants(i)) {
+  for (const v of budgetVariants(i)) {
     if (respectPrimary && i.primaryVariant && i.primaryVariant !== v.id) continue;
     const id = variantStore(v);
     if (!x.options[id] || x.options[id].cost > v.cost) {
@@ -43,7 +67,7 @@ function variantItem(i, respectPrimary = false) {
 }
 function primarySummary(i) {
   if (!i.primaryVariant) return "";
-  const v = find(usableVariants(i), i.primaryVariant);
+  const v = find(budgetVariants(i), i.primaryVariant);
   return v
     ? "★ Principal · " + esc(labelOption(v)) + " · " + money(v.cost) +
         " por unidade · " + money(v.cost * i.qty) + " de custo"
@@ -52,6 +76,15 @@ function primarySummary(i) {
 function openVariants(i) {
   const available = usableVariants(i);
   const primary = find(available, i.primaryVariant);
+  const originals = originalOffers(i).map(v => {
+    const selected = v.id === i.primaryVariant;
+    const note = details(i, {id:v.supplier}).note;
+    return `<article class="${selected ? "pick" : ""}">
+      <strong>Produto original · ${esc(v.brand || i.name)} · ${money(v.cost)}</strong>
+      <p>${esc(v.storeName)}${note ? " · " + esc(note) : ""}</p>
+      ${selected ? "<strong>★ Principal</strong>" : button("Definir como principal", "originalV:" + i.id + ":" + v.id)}
+    </article>`;
+  }).join("");
   const status = i.primaryVariant
     ? primarySummary(i) +
       button("Voltar ao menor preço", "autoV:" + i.id, "soft")
@@ -64,7 +97,7 @@ function openVariants(i) {
     .join("");
   edit(
     "Opções • " + esc(i.name),
-    `<div class=pick>${status}</div><p>Com variações, apenas opções ativas, disponíveis e compatíveis entram no mapa. Confira as exigências da escola.</p><div class=bar>${button("＋ Variação", "variant:" + i.id)}${button("Fotos do item (" + (i.photos || []).length + ")", "photos:" + i.id, "soft")}</div>${cards}`,
+    `<div class=pick>${status}</div>${originals}<p>Com variações, o automático compara as variações válidas. Selecione o original para usar o preço da cotação. Observações são internas.</p><div class=bar>${button("＋ Variação", "variant:" + i.id)}${button("Fotos do item (" + (i.photos || []).length + ")", "photos:" + i.id, "soft")}</div>${cards}`,
     () => {},
     "Concluir",
   );

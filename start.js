@@ -218,12 +218,16 @@ document.addEventListener("click", async (e) => {
       case "variant":
       case "cloneV":
       case "autoV":
+      case "originalV":
       case "primaryV":
       case "toggleV": {
         const i = find(list().items, k),
           v = find(variants(i), id);
-        if (op === "primaryV" || op === "autoV") {
-          if (op === "primaryV") {
+        if (["originalV", "primaryV", "autoV"].includes(op)) {
+          if (op === "originalV") {
+            if (!find(originalOffers(i), id)) return openVariants(i);
+            i.primaryVariant = id;
+          } else if (op === "primaryV") {
             if (!usableVariants(i).includes(v)) return openVariants(i);
             i.primaryVariant = v.id;
           } else delete i.primaryVariant;
