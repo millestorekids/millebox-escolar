@@ -35,7 +35,7 @@ async function previewMap(trigger) {
     if (!available.length) return notify("Nenhuma lista ativa na nuvem.");
     edit(
       "Conferir mapa da nuvem",
-      "<p>Somente leitura · revisão " +
+      "<p>Simulação local · alterações descartadas ao fechar · revisão " +
         row.revision +
         " · " +
         esc(
@@ -55,6 +55,7 @@ async function previewMap(trigger) {
       "close",
       () => {
         input.onchange = null;
+        container.onchange = null;
         container.replaceChildren();
         input.replaceChildren();
       },
@@ -69,20 +70,21 @@ async function previewMap(trigger) {
       let html;
       try {
         s = data;
-        html = compare() + panel("Resultado financeiro", summary());
+        html = compare(true) + panel("Resultado financeiro", summary());
       } finally {
         s = local;
       }
-      const template = document.createElement("template");
-      template.innerHTML = html;
-      template.content.querySelectorAll("button,select").forEach((el) => {
-        if (el.hasAttribute("data-switch")) el.closest("label").remove();
-        else
-          el.replaceWith(
-            el.selectedOptions?.[0]?.textContent || el.textContent,
-          );
-      });
-      report.replaceChildren(template.content);
+      report.innerHTML = html;
+    };
+    container.onchange = (event) => {
+      event.stopPropagation();
+      const target = event.target;
+      if (owner !== session?.user.id) return modal.close();
+      if (
+        target.matches("[data-win],[data-principal],[data-scenario]") &&
+        changeScenario(find(data.lists, input.value), target)
+      )
+        refreshMap(container, draw, target);
     };
     input.onchange = draw;
     draw();

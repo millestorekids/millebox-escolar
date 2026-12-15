@@ -245,6 +245,7 @@ function eraseColumn(l, id) {
     delete i.prices[id];
     if (i.entries) delete i.entries[id];
     if (i.winner === id) delete i.winner;
+    if (supplierPicks(i).has(id)) setSupplierPick(i,id,"");
   }
   delete s.positions[l.id + ":" + id];
 }

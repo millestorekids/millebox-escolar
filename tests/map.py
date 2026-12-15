@@ -32,7 +32,7 @@ with sync_playwright() as w:
  p.wait_for_selector('#cloudReport tfoot')
  assert calls==['GET']
  assert p.evaluate('s.lists.length===0 && !JSON.stringify(localStorage).includes("Jandaia")')
- assert not p.locator('#cloudReport button,#cloudReport select').count()
+ assert p.locator("#cloudReport [data-win]").count()==27
  def totals():
   table=p.locator('table:has(tfoot):visible')
   cells=table.locator('tbody tr td:nth-child(4)').all_inner_texts()
@@ -41,6 +41,11 @@ with sync_playwright() as w:
   t=table.locator('tfoot td').nth(1).inner_text()
   assert '58,05' in t and '25 cotados' in t and '6 selecionados' in t and '12,90' in t,t
  totals()
+ p.select_option('#cloudReport [data-win=i0]','j')
+ assert '7 selecionados' in p.locator('#cloudReport tfoot td').nth(1).inner_text()
+ p.select_option('#cloudReport [data-scenario]','j')
+ assert 'Jandaia' in p.locator('#cloudReport .scenarioCard.pick h3').inner_text()
+ assert calls==['GET'] and p.evaluate('s.lists.length===0')
  p.click('dialog footer button:last-child')
  p.evaluate("""d=>{s.lists=d.lists;s.suppliers=d.suppliers;s.selected="l";s.current="j";go(11)}""",data)
  totals()
@@ -50,7 +55,7 @@ with sync_playwright() as w:
  p.evaluate("""()=>{let i=list().items[0];i.prices.j=1;go(11)}""")
  assert p.evaluate('calc().a.lines[0].id==="j" && calc().cost===4290')
  assert p.evaluate("""()=>{const i=list().items[0]; i.primaryVariant="v0";
- return calc().a.lines[0].id==="v" && variantItem(i).prices.j===1}""")
+ return calc().a.lines[0].id==="j" && variantItem(i).prices.j===1}""")
  assert p.evaluate("""()=>{const i=list().items[0];delete i.primaryVariant;
  i.entries={j:{valid:"2000-01-01"}};return calc().a.lines[0].id==="v"}""")
  print("OK 25 preços, 2 indisponíveis, 6 selecionados, total ponderado, principal, validade e leitura isolada")

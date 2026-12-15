@@ -30,7 +30,7 @@ with sync_playwright() as w:
  const i=list().items[0],d=choiceSnapshot(list(),{});
  return calc().cost===8400 && calc().sale===10920 && i.variants.length===2 &&
  d.lines[0].options.length===3 && d.lines[0].options[0].name.includes("Forini") &&
- !JSON.stringify(d).includes('Hulk') && validate(JSON.parse(JSON.stringify(s))).lists[0].items[0].primaryVariant===i.primaryVariant;
+ !JSON.stringify(d).includes('Hulk') && supplierPicks(validate(JSON.parse(JSON.stringify(s))).lists[0].items[0]).get("loja")==="original.loja";
  }""")
  p.click('dialog footer button:last-child')
  p.fill('[name=price]','29,00')
@@ -63,7 +63,7 @@ with sync_playwright() as w:
  assert p.evaluate("""() => {
  const i=list().items[0];
  const copy=validate(JSON.parse(JSON.stringify(s)));
- if(copy.lists[0].items[0].primaryVariant!==i.primaryVariant)return false;
+ if(supplierPicks(copy.lists[0].items[0]).get("loja")!==i.variants[1].id)return false;
  i.variants=[];
  return !calc().a.valid;
  }""")

@@ -30,36 +30,65 @@ function variantStore(v) {
 }
 // A referência acompanha o preço da oferta, sem copiar custos ou observações privadas.
 function originalOffers(i) {
-  return offers(i).filter(p => cents(i.prices[p.id]) > 0 &&
-    !(p.delivery === "Sem entrega" && p.pickup === "Sem retirada"))
-    .map(p => ({
+  return offers(i)
+    .filter(
+      (p) =>
+        cents(i.prices[p.id]) > 0 &&
+        !(p.delivery === "Sem entrega" && p.pickup === "Sem retirada"),
+    )
+    .map((p) => ({
       id: "original." + p.id,
       supplier: p.id,
       storeName: p.name,
       name: i.name,
-      brand: details(i,p).found || i.brand,
+      brand: details(i, p).found || i.brand,
       model: i.model,
       color: i.color,
       cost: cents(i.prices[p.id]),
-      photos: i.photos || []
+      photos: i.photos || [],
     }));
+}
+// Converte a escolha antiga em memória, sem regravar listas recebidas.
+function supplierPicks(i) {
+  const picks = new Map(Object.entries(i.primaryByStore || {}));
+  if (i.primaryVariant && !i.primaryByStore) {
+    const v = find(variants(i), i.primaryVariant);
+    const id = v
+      ? variantStore(v)
+      : i.primaryVariant.startsWith("original.")
+        ? i.primaryVariant.slice(9)
+        : "";
+    picks.set(id, i.primaryVariant);
+  }
+  return picks;
+}
+function setSupplierPick(i, storeId, value) {
+  const picks = supplierPicks(i);
+  if (value) picks.set(storeId, value);
+  else picks.delete(storeId);
+  i.primaryByStore = Object.fromEntries(picks);
+  delete i.primaryVariant;
 }
 function budgetVariants(i, vendors) {
   const options = usableVariants(i);
-  // As variações substituem somente a oferta do mesmo fornecedor.
   const represented = new Set(options.map(variantStore));
+  const picks = supplierPicks(i);
   for (const original of originalOffers(i, vendors)) {
-    if (original.id === i.primaryVariant || !represented.has(original.supplier))
+    if (
+      original.id === picks.get(original.supplier) ||
+      !represented.has(original.supplier)
+    )
       options.push(original);
   }
   return options;
 }
-function variantItem(i, respectPrimary = false, vendors) {
-  if (!variants(i).length && !i.primaryVariant) return i;
-  const x = { ...i, prices: {}, entries: {}, winner: undefined, options: {} };
+function variantItem(i, vendors) {
+  const picks = supplierPicks(i);
+  if (!variants(i).length && !picks.size) return i;
+  const x = { ...i, prices: {}, entries: {}, winner: i.winner, options: {} };
   for (const v of budgetVariants(i, vendors)) {
-    if (respectPrimary && i.primaryVariant && i.primaryVariant !== v.id) continue;
     const id = variantStore(v);
+    if (picks.has(id) && picks.get(id) !== v.id) continue;
     if (!x.options[id] || x.options[id].cost > v.cost) {
       x.options[id] = v;
       x.prices[id] = v.cost / 100;
@@ -67,39 +96,74 @@ function variantItem(i, respectPrimary = false, vendors) {
   }
   return x;
 }
-function primarySummary(i) {
-  if (!i.primaryVariant) return "";
-  const v = find(budgetVariants(i), i.primaryVariant);
-  return v
-    ? "★ Principal · " + esc(labelOption(v)) + " · " + money(v.cost) +
-        " por unidade · " + money(v.cost * i.qty) + " de custo"
-    : "Principal indisponível. Escolha outra opção ou volte ao menor preço.";
+function primarySummary(i, only) {
+  const picks = supplierPicks(i);
+  if (!picks.size) return "";
+  const ps = comparisonStores(),
+    opts = budgetVariants(i, ps);
+  return [...picks]
+    .filter(([id]) => only === undefined || id === only)
+    .map(([id, key]) => {
+      const v = opts.find((o) => variantStore(o) === id && o.id === key);
+      return (
+        "★ " +
+        esc(find(ps, id)?.name || "Fornecedor anterior") +
+        " · " +
+        (v
+          ? esc(labelOption(v)) +
+            " · " +
+            money(v.cost) +
+            " por unidade · " +
+            money(v.cost * i.qty) +
+            " de custo"
+          : "Principal indisponível. Escolha outra opção ou volte ao menor preço.")
+      );
+    })
+    .join("<br>");
 }
 function openVariants(i) {
   const available = usableVariants(i);
-  const primary = find(available, i.primaryVariant);
-  const originals = originalOffers(i).map(v => {
-    const selected = v.id === i.primaryVariant;
-    const note = details(i, {id:v.supplier}).note;
-    return `<article class="${selected ? "pick" : ""}">
+  const picks = supplierPicks(i);
+  const isPrimary = (v) =>
+    picks.get(variantStore(v)) === v.id && available.includes(v);
+  const originals = originalOffers(i)
+    .map((v) => {
+      const selected = picks.get(v.supplier) === v.id;
+      const note = details(i, { id: v.supplier }).note;
+      return `<article class="${selected ? "pick" : ""}">
       <strong>Produto original · ${esc(v.brand || i.name)} · ${money(v.cost)}</strong>
       <p>${esc(v.storeName)}${note ? " · " + esc(note) : ""}</p>
       ${selected ? "<strong>★ Principal</strong>" : button("Definir como principal", "originalV:" + i.id + ":" + v.id)}
     </article>`;
-  }).join("");
-  const status = i.primaryVariant
-    ? primarySummary(i) +
-      button("Voltar ao menor preço", "autoV:" + i.id, "soft")
-    : "Seleção automática pelo menor preço.";
+    })
+    .join("");
+  const status = picks.size
+    ? [...picks.keys()]
+        .map(
+          (id) =>
+            "<p>" +
+            primarySummary(i, id) +
+            "</p>" +
+            button(
+              "Voltar ao menor preço · " +
+                esc(
+                  find(comparisonStores(), id)?.name || "Fornecedor anterior",
+                ),
+              "autoV:" + i.id + ":" + id,
+              "soft",
+            ),
+        )
+        .join("")
+    : "Seleção automática dentro de cada fornecedor.";
   const cards = variants(i)
     .map(
       (v) =>
-        `<article class="${v === primary ? "pick" : ""}">${v.photos?.[0] ? mini(v.photos[0]) : ""}<strong>${esc(labelOption(v))} · ${money(v.cost)}</strong><p>${esc(find(s.suppliers, v.supplier)?.name)} · ${esc(v.date)} · ${!v.active ? "Inativa" : !v.available ? "Sem estoque" : !v.compatible ? "Revisar compatibilidade" : !available.includes(v) ? "Revisar especificações, vínculo ou validade" : "Disponível"}</p><div class=bar>${v === primary ? "<strong>Principal</strong>" : available.includes(v) ? button("Definir como principal", "primaryV:" + i.id + ":" + v.id) : ""}${button("Editar", "variant:" + i.id + ":" + v.id)}${button("Duplicar", "cloneV:" + i.id + ":" + v.id, "soft")}${button("Fotos (" + (v.photos || []).length + ")", "photos:" + i.id + ":" + v.id, "soft")}${button(v.active ? "Desativar" : "Ativar", "toggleV:" + i.id + ":" + v.id, "soft")}</div></article>`,
+        `<article class="${isPrimary(v) ? "pick" : ""}">${v.photos?.[0] ? mini(v.photos[0]) : ""}<strong>${esc(labelOption(v))} · ${money(v.cost)}</strong><p>${esc(find(s.suppliers, v.supplier)?.name)} · ${esc(v.date)} · ${!v.active ? "Inativa" : !v.available ? "Sem estoque" : !v.compatible ? "Revisar compatibilidade" : !available.includes(v) ? "Revisar especificações, vínculo ou validade" : "Disponível"}</p><div class=bar>${isPrimary(v) ? "<strong>Principal</strong>" : available.includes(v) ? button("Definir como principal", "primaryV:" + i.id + ":" + v.id) : ""}${button("Editar", "variant:" + i.id + ":" + v.id)}${button("Duplicar", "cloneV:" + i.id + ":" + v.id, "soft")}${button("Fotos (" + (v.photos || []).length + ")", "photos:" + i.id + ":" + v.id, "soft")}${button(v.active ? "Desativar" : "Ativar", "toggleV:" + i.id + ":" + v.id, "soft")}</div></article>`,
     )
     .join("");
   edit(
     "Opções • " + esc(i.name),
-    `<div class=pick>${status}</div>${originals}<p>O automático compara as variações válidas de cada fornecedor e usa o preço original das lojas sem variação válida. Observações são internas.</p><div class=bar>${button("＋ Variação", "variant:" + i.id)}${button("Fotos do item (" + (i.photos || []).length + ")", "photos:" + i.id, "soft")}</div>${cards}`,
+    `<div class=pick>${status}</div>${originals}<p>A principal altera apenas o preço deste fornecedor. Escolha a loja no Mix do mapa. Observações são internas.</p><div class=bar>${button("＋ Variação", "variant:" + i.id)}${button("Fotos do item (" + (i.photos || []).length + ")", "photos:" + i.id, "soft")}</div>${cards}`,
     () => {},
     "Concluir",
   );

@@ -225,11 +225,11 @@ document.addEventListener("click", async (e) => {
         if (["originalV", "primaryV", "autoV"].includes(op)) {
           if (op === "originalV") {
             if (!find(originalOffers(i), id)) return openVariants(i);
-            i.primaryVariant = id;
+            setSupplierPick(i, id.slice(9), id);
           } else if (op === "primaryV") {
             if (!usableVariants(i).includes(v)) return openVariants(i);
-            i.primaryVariant = v.id;
-          } else delete i.primaryVariant;
+            setSupplierPick(i, variantStore(v), v.id);
+          } else setSupplierPick(i, id, "");
           save("Seleção de variação atualizada");
           render();
           return openVariants(i);
@@ -353,10 +353,10 @@ document.addEventListener("change", async (e) => {
     persist();
     render();
   }
-  if (t.dataset.win) {
-    find(list().items, t.dataset.win).winner = t.value;
-    save();
-    render();
+  if (t.matches("[data-win],[data-principal],[data-scenario]") && !t.closest("#cloudReport")) {
+    if (!changeScenario(list(),t)) return;
+    save("Composição do orçamento atualizada");
+    refreshMap($("view"),render,t);
   }
   if (t.id === "restore") {
     try {

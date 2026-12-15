@@ -800,4 +800,15 @@ header #syncInfo, header #syncNow { min-height: 38px; font-size: .8rem; padding:
 tfoot td, tfoot th {background:#e0f4ef;color:#134542;vertical-align:top;border-top:2px solid #158077}
 dialog:has(#cloudReport) {width:min(96%,1280px)}
 #cloudReport .scroll {max-height:60dvh}
-#cloudReport table tbody tr:first-child th {position:sticky;top:0;background:#e0f4ef}
+.scenarioCards {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(310px,100%),1fr));gap:12px;align-items:start}
+.scenarioCard {border:1px solid var(--line);border-radius:14px;padding:14px;overflow-wrap:anywhere;min-width:0}
+.scenarioCard li {padding:6px 0;border-bottom:1px solid var(--line)}
+.scenarioCard ol {padding-left:22px}
+.mixScroll {max-height:68dvh;overflow:auto}
+.mixScroll thead th {position:sticky;top:0;background:#103f49;color:white;z-index:1}
+.mixScroll td:first-child {white-space:normal;min-width:160px;max-width:260px}
+.mixScroll td select {width:100%;max-width:240px}
+.mixCell {background:#e2f6f2}
+.mixScroll td label {margin:6px 0}
+#cloudReport .mixScroll thead th {top:0}
+.scenarioCard.pick{border:2px solid #107e77;background:#f0faf8}
