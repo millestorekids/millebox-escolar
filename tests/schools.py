@@ -1,12 +1,17 @@
 from playwright.sync_api import sync_playwright
 from urllib.parse import urlsplit
 from pathlib import Path
-with sync_playwright() as w:
+from contextlib import ExitStack
+import json
+import subprocess
+
+with ExitStack() as stack, sync_playwright() as w:
  b=w.chromium.launch(executable_path='/usr/bin/chromium')
  p=b.new_context(service_workers='block',viewport={'width':390,'height':844}).new_page()
  p.set_default_timeout(15000)
  p.route("**/*",lambda r: r.fulfill(path=Path('dist')/(Path(urlsplit(r.request.url).path).name or 'index.html')) if urlsplit(r.request.url).hostname=='fixture.vercel.app' else r.fulfill(json={'user':{'id':'demo','email':'test@example.invalid'},'access_token':'mock'}))
- p.on('dialog',lambda d:d.accept())
+ accept=True
+ p.on('dialog',lambda d:d.accept() if accept else d.dismiss())
  p.on('pageerror',lambda e:print(e))
  p.goto('https://fixture.vercel.app/index.html')
  p.fill('[name=email]','test@example.invalid')
@@ -15,17 +20,23 @@ with sync_playwright() as w:
  p.wait_for_selector('#avatar')
  p.set_default_timeout(3000)
  pilot=p.evaluate("window.milleboxTest.schoolPilot")
- row={}
  if pilot:
   assert p.evaluate("aiOnly && !window.milleboxTest.syncEnabled")
   assert p.evaluate("req('/rest/v1/millebox_versions').then(()=>false,()=>true)")
+  db=stack.enter_context(subprocess.Popen(
+   ['node','tests/schools.mjs','--bridge'],
+   stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True))
+  assert db.stdout.readline().startswith('OK SQL')
+  def rpc(r,operation):
+   db.stdin.write(json.dumps(dict(rpc=operation,payload=r.request.post_data_json))+'\n')
+   db.stdin.flush()
+   body=db.stdout.readline()
+   assert body, 'O banco isolado encerrou sem resposta'
+   r.fulfill(body=body,content_type='application/json')
   def admin(r):
    v=r.request.post_data_json
    assert v['sid']=='pilot31_test' and r.request.headers['authorization']=='Bearer mock'
-   if v['op']=='create':
-    row.update(v['params'],id='testInvite',expires='2030-01-01')
-    return r.fulfill(json={'ok':True})
-   r.fulfill(json=[row] if row else [])
+   rpc(r,'admin')
   p.route("**/rpc/mb_school_admin",admin)
  p.evaluate("s.schools.push({id:'test',name:'Escola Exemplo',state:'Parceira'});go(4)")
  def panel():
@@ -39,14 +50,8 @@ with sync_playwright() as w:
  q.route("**/*",lambda r:r.fulfill(path=Path('dist')/Path(urlsplit(r.request.url).path).name))
  if pilot:
   def receive(r):
-   import hashlib
-   v=r.request.post_data_json
    assert 'authorization' not in r.request.headers
-   assert hashlib.sha256(v['secret'].encode()).hexdigest()==row['fingerprint']
-   if row.get('submission'): return r.fulfill(body="null",content_type="application/json")
-   if v['doc'] is None: return r.fulfill(json={'title':row['title']})
-   row['submission']=v['doc']
-   r.fulfill(json={'ok':True})
+   rpc(r,'submit')
   q.route("**/rpc/mb_school_submit",receive)
  q.on('pageerror' ,lambda e:print(e))
  q.goto(url)
@@ -67,6 +72,11 @@ with sync_playwright() as w:
  panel()
  p.click('#form summary')
  assert p.locator('#form img').count()==0
+ before=p.evaluate('s.lists')
+ accept=False
+ p.click('[data-approve]')
+ assert p.evaluate('s.lists')==before
+ accept=True
  p.click('[data-approve]')
  p.wait_for_function('list()?.items?.length===2')
  assert p.evaluate('list().school==="test" && list().items[0].qty===2')
@@ -74,4 +84,18 @@ with sync_playwright() as w:
  panel()
  assert p.locator('[data-approve]').count()==0
  assert p.evaluate('document.documentElement.scrollWidth<=innerWidth')
+ # Revogar outro convite não deve alterar a lista já importada.
+ imported=p.evaluate('s.lists')
+ p.click('#schoolCreate')
+ revoked=p.input_value('[aria-label=Convite]')
+ assert revoked!=url
+ p.click('#form footer button:last-child')
+ panel()
+ p.click('[data-revoke]')
+ p.wait_for_selector('[data-revoke]',state='detached')
+ q.goto(revoked)
+ q.reload()
+ q.wait_for_selector('text=Convite indisponível')
+ assert p.evaluate('s.lists')==imported
+ print("OK revogação e cancelamento da importação")
  print("OK convite, revisão, importação, isolamento HTML, uso único e duplicidade")
