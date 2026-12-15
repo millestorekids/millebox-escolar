@@ -1,4 +1,4 @@
-import json
+import json, os
 from urllib.parse import parse_qs
 from playwright.sync_api import sync_playwright
 from pathlib import Path
@@ -8,6 +8,14 @@ fixture=json.loads(Path('tests/cadernos.json').read_text())
 item=fixture['lists'][0]['items'][0]
 item.update(primaryVariant='original.loja',prices={'loja':28},entries={'loja':{'found':'Forini','note':'PRIVATE'}})
 item['variants'].pop()
+scenario=os.getenv('SHOP_SCENARIO','legacy')
+if scenario!='legacy':
+ fixture['suppliers'].append(dict(fixture['suppliers'][0],id='outra',name='Outra loja'))
+ item['prices']['outra']=1
+ del item['primaryVariant']
+ item['primaryByStore']={'loja':'original.loja','outra':'original.outra'}
+ item['winner']='outra' if scenario=='single' else 'loja'
+ if scenario=='single': fixture['lists'][0]['budgetStore']='loja'
 fixture['suppliers'][0]['contact']='PRIVATE'
 photo='10000000-0000-0000-0000-000000000001'
 item['photos']=[photo]
@@ -59,6 +67,8 @@ with sync_playwright() as w:
  p.wait_for_selector('[name=price0_0]')
  assert p.input_value('[name=price0_0]')=='36.40'
  assert 'Forini' in p.inner_text('#form')
+ if scenario!='legacy':
+  assert (p.locator('[name=price0_3]').count()==1)==(scenario=='mix')
  assert len(requests)==1
  p.fill('[name=year]','2027')
  p.fill('[name=phone]','11999999999')

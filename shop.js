@@ -263,18 +263,17 @@ function publishKit(snapshot) {
   const suppliers = source.suppliers.filter((p) => p.state !== "Inativo");
   const vendors = comparisonStores(l, suppliers);
   const rows = l.items.map((i) => {
-    const variantsHere = usableVariants(i, suppliers, l);
-    if (String(i.primaryVariant || "").startsWith("original.")) {
-      const original = find(originalOffers(i, vendors), i.primaryVariant);
-      if (original) variantsHere.unshift(original);
-    }
-    if (i.primaryVariant && !find(variantsHere, i.primaryVariant)) return [];
-    variantsHere.sort(
-      (a, b) =>
-        Number(b.id === i.primaryVariant) - Number(a.id === i.primaryVariant) ||
-        a.cost - b.cost,
-    );
-    if (variants(i).length || i.primaryVariant)
+    const row = variantItem(i, vendors, l);
+    const eligible = offers(row, vendors);
+    const pinned = l.budgetStore || i.winner;
+    const p = pinned ? find(eligible, pinned) : eligible[0];
+    if (!p) return [];
+    if (row.options) {
+      const chosen = row.options[p.id];
+      if (!chosen) return [];
+      const variantsHere = budgetVariants(i, vendors, l)
+        .filter(v => !l.budgetStore || variantStore(v) === l.budgetStore)
+        .sort((a,b) => Number(b.id === chosen.id) - Number(a.id === chosen.id) || a.cost - b.cost);
       return variantsHere.map((v) => {
         const id = variantStore(v);
         return {
@@ -285,8 +284,7 @@ function publishKit(snapshot) {
           photo: v.photos?.[0] || i.photos?.[0],
         };
       });
-    const p = offers(i, vendors)[0];
-    if (!p) return [];
+    }
     const info = details(i, p);
     return [
       {

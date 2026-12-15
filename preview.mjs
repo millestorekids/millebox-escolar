@@ -47,6 +47,7 @@ client.schoolsEnabled = client.schoolPilot ||
 client.shopReadOnly = !client.syncEnabled && process.env.VERCEL_ENV === "preview" &&
   process.env.VERCEL_GIT_COMMIT_REF === "feature/v32-loja";
 client.shopEnabled = client.syncEnabled && process.env.MB_SHOP_RELEASE === "shop-008";
+client.mapReadOnly = !client.syncEnabled && process.env.VERCEL_ENV === "preview" && process.env.VERCEL_GIT_COMMIT_REF === "fix/mapa-fornecedores";
 client.teamSync = client.syncEnabled && process.env.MB_TEAM_SYNC === "006";
 const config = "window.milleboxTest=" + JSON.stringify(client);
 const assets = [
@@ -62,6 +63,7 @@ const assets = [
   "sync.js",
   "quote.js",
   "sales.js",
+  "map-preview.js",
   "account.js",
   "product-image.js",
   "variants.js",

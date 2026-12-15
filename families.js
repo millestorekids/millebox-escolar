@@ -16,9 +16,11 @@ function choiceSnapshot(l, customer) {
     ps = comparisonStores(),
     margin = Number(f.margin || 0);
   const lines = l.items.map((i, index) => {
+    const chosen=a.lines[index];
+    const matches = v => v.vendor === chosen.id && (!chosen.variantId || v.id===chosen.variantId);
     const options = (
-      variants(i).length || i.primaryVariant
-        ? budgetVariants(i)
+      variants(i).length || supplierPicks(i).size
+        ? budgetVariants(i, ps)
         : [
             {
               name: i.name,
@@ -27,6 +29,7 @@ function choiceSnapshot(l, customer) {
             },
           ]
     )
+      .filter(v=>!l.budgetStore||variantStore(v)===l.budgetStore)
       .map((v) => {
         const vendor = variantStore(v),
           p = find(ps, vendor);
@@ -50,10 +53,10 @@ function choiceSnapshot(l, customer) {
       })
       .filter(Boolean)
       .sort((x, y) =>
-        Number(y.id === i.primaryVariant) - Number(x.id === i.primaryVariant) ||
+        Number(matches(y)) - Number(matches(x)) ||
         x.cost - y.cost,
       );
-    if (i.primaryVariant && options[0]?.id !== i.primaryVariant)
+    if (!options.length || !matches(options[0]))
       throw Error("Revise a variação principal de " + i.name + ".");
     if (!options.length) throw Error("Faltam opções disponíveis.");
     return { id: i.id, name: i.name, qty: i.qty, options };
