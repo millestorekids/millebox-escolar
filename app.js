@@ -128,7 +128,7 @@ function render() {
     finance,
     reports,
     settings,
-    compare,
+    () => (aiOnly && window.milleboxTest.mapReadOnly ? button("Conferir mapa da nuvem", "cloudMap") : "") + compare(),
     parentScreen,
     priceBank,
   ][page]();

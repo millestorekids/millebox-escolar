@@ -89,24 +89,15 @@ function offers(i, ps = comparisonStores()) {
     )
     .sort((a, b) => i.prices[a.id] - i.prices[b.id]);
 }
-function plan(ps, manual = false, items = list().items) {
+function plan(ps, manual, prepared) {
   const groups = new Map(),
     lines = [];
   let products = 0,
     extra = 0,
     missing = 0;
-  for (const [j, original] of items.entries()) {
-    const i = variantItem(original, true);
-    const a = offers(i, ps).sort(
-        (x, y) =>
-          i.prices[x.id] * (1 - (+x.threshold ? 0 : +x.discount || 0) / 100) -
-          i.prices[y.id] * (1 - (+y.threshold ? 0 : +y.discount || 0) / 100),
-      ),
-      p = i.options
-        ? offers(i, ps)[0]
-        : manual
-          ? find(a, i.winner || manual.lines[j]?.id)
-          : a[0];
+  for (const [j, i] of prepared.entries()) {
+    const a = offers(i, ps);
+    const p = manual && i.winner ? find(a, i.winner) : a[0];
     if (!p) {
       missing++;
       lines.push(null);
@@ -121,6 +112,7 @@ function plan(ps, manual = false, items = list().items) {
       id: p.id,
       store: p.name,
       name: i.options ? labelOption(i.options[p.id]) : i.name,
+      ...(i.options ? { variantId: i.options[p.id].id } : {}),
       qty: i.qty,
       cost,
     });
@@ -149,89 +141,388 @@ function plan(ps, manual = false, items = list().items) {
   };
 }
 function scenarios(items = list().items) {
-  const evaluate = (stores, manual) => plan(stores, manual, items);
   const ps = comparisonStores(),
-    single = ps.map((p) => evaluate([p])),
-    split = evaluate(ps);
-  let best = null;
-  function consider(a) {
-    if (a.valid && (!best || a.total < best.total)) best = a;
-  }
-  single.forEach(consider);
-  consider(split);
-  if (ps.length <= 8) {
-    for (let mask = 1; mask < 2 ** ps.length - 1; mask++)
-      consider(evaluate(ps.filter((_, j) => mask & (1 << j))));
-  }
-  const recommended = items.some((i) => variants(i).length)
-    ? split
-    : best || split;
-  return {
-    single,
-    split,
-    best,
-    recommended,
-    selected: evaluate(ps, recommended),
-  };
+    prepared = items.map((i) => variantItem(i, ps)),
+    single = ps.map((p) => plan([p], false, prepared)),
+    split = plan(ps, false, prepared),
+    mix = plan(ps, true, prepared),
+    id = list().budgetStore;
+  const selected = id
+    ? single[ps.findIndex((p) => p.id === id)] || plan([], false, prepared)
+    : mix;
+  return { single, split, mix, selected };
 }
-function comparisonCost(a) {
-  return a.valid ? money(a.total) : "Inviável ou incompleta";
+function supplierTotals(l, ps, selected) {
+  const rows = l.items.map((i) => variantItem(i, ps));
+  const totals = ps.map((p) => {
+    const { done, out, total } = progress(l, p);
+    let sum = 0,
+      count = 0,
+      submitted = 0;
+    for (const [j, i] of rows.entries()) {
+      const raw = l.items[j].prices[p.id];
+      if (Number.isFinite(raw)) submitted += cents(raw) * i.qty;
+      if (offers(i, [p]).length) {
+        sum += cents(i.prices[p.id]) * i.qty;
+        count++;
+      }
+    }
+    const picked = selected.lines.filter((x) => x?.id === p.id);
+    return {
+      name: p.name,
+      sum,
+      count,
+      submitted,
+      quoted: done - out,
+      out,
+      pending: total - done,
+      picked: picked.length,
+      selected: picked.reduce((n, x) => n + x.cost, 0),
+    };
+  });
+  return { rows, totals };
 }
-function compare() {
-  const l = list(),
-    ps = comparisonStores();
-  if (!l) return empty("Cadastrar lista", 1);
-  if (!ps.length) return empty("Cadastrar fornecedor", 3);
-  const { single, split, best, recommended, selected } = scenarios();
-  const integral = single.filter((a) => a.valid).map((a) => a.total);
+function supplierBreakdown(t) {
+  return `<b>${money(t.sum)}</b> · ${t.count} com oferta válida<br>
+    <small>${t.quoted} cotados · ${t.out} indisponíveis · ${t.pending} pendentes<br>
+    Cotação original: ${money(t.submitted)}<br>
+    Mix: ${t.picked} selecionados · ${money(t.selected)}</small>`;
+}
+function supplierCell(original, i, p, lo) {
+  const id = p.id,
+    raw = original.prices[id],
+    value = i.prices[id];
+  const amount = (price) =>
+    money(cents(price)) +
+    "<br><small>Total " +
+    money(cents(price) * i.qty) +
+    "</small>";
+  if (offers(i, [p]).length) {
+    const extra =
+      i.options && raw !== value && Number.isFinite(raw)
+        ? "<br><small>Original · " + money(cents(raw)) + "</small>"
+        : "";
+    return (
+      '<td class="' +
+      (value === lo ? "low" : "") +
+      '">' +
+      amount(value) +
+      extra +
+      "</td>"
+    );
+  }
+  const note = supplierPicks(original).has(id)
+    ? "Principal indisponível"
+    : raw === null
+      ? "Sem estoque"
+      : raw === undefined
+        ? "Pendente"
+        : !currentOffer(original, p)
+          ? "Referência vencida ou sem validade"
+          : details(original, p).alternative
+            ? "Alternativa a revisar · " + esc(details(original, p).alternative)
+            : "Revisar oferta";
   return (
-    picker() +
+    "<td>" + (Number.isFinite(raw) ? amount(raw) + "<br>" : "") + note + "</td>"
+  );
+}
+function changeScenario(l, t) {
+  if (!l) return false;
+  if (t.hasAttribute("data-scenario")) l.budgetStore = t.value;
+  else {
+    const i = find(l.items, t.dataset.win || t.dataset.principal);
+    if (!i) return false;
+    if (t.dataset.win) i.winner = t.value;
+    else setSupplierPick(i, t.dataset.vendor, t.value);
+  }
+  return true;
+}
+function refreshMap(root, draw, target) {
+  const scroller = root.querySelector(".mixScroll");
+  const offset = scroller?.scrollLeft,
+    top = scroller?.scrollTop;
+  const prev = target.getBoundingClientRect().top;
+  const parent = target.closest("dialog");
+  const key = target.dataset.key;
+  draw();
+  const next = root.querySelector(".mixScroll");
+  if (next && scroller) {
+    next.scrollLeft = offset;
+    next.scrollTop = top;
+  }
+  const focus = Array.from(root.querySelectorAll("[data-key]")).find(
+    (el) => el.dataset.key === key,
+  );
+  if (focus) {
+    focus.focus({ preventScroll: true });
+    const diff = focus.getBoundingClientRect().top - prev;
+    if (parent) parent.scrollTop += diff;
+    else window.scrollBy(0, diff);
+  }
+}
+function scenarioPicker(ps = comparisonStores()) {
+  const id = list().budgetStore || "";
+  const choices = [{ id: "", name: "Mix · escolher por item" }, ...ps];
+  if (id && !find(ps, id))
+    choices.push({ id, name: "Fornecedor indisponível · escolha outro" });
+  return select(
+    "budgetStore",
+    "Usar no orçamento e no Financeiro",
+    choices,
+    id,
+    'data-scenario data-key="scenario"',
+  );
+}
+function storeOptions(i, p, choices) {
+  const pick = supplierPicks(i).get(p.id) || "";
+  const opts = choices.filter((v) => variantStore(v) === p.id);
+  if (!pick && !opts.some((v) => v.id !== "original." + p.id)) return "";
+  const values = [
+    { id: "", name: "Automático da loja" },
+    ...opts.map((v) => ({
+      id: v.id,
+      name:
+        (v.id === "original." + p.id ? "Original · " : "") +
+        labelOption(v) +
+        " · " +
+        money(v.cost),
+    })),
+  ];
+  if (pick && !find(opts, pick))
+    values.push({ id: pick, name: "Principal indisponível" });
+  return select(
+    "principal",
+    "Principal nesta loja",
+    values,
+    pick,
+    'data-principal="' +
+      esc(i.id) +
+      '" data-vendor="' +
+      esc(p.id) +
+      '" data-key="pick:' +
+      esc(i.id) +
+      ":" +
+      esc(p.id) +
+      '"',
+  );
+}
+function planCaption(a) {
+  const price = money(a.total);
+  const notes = [];
+  if (a.missing) notes.push(a.missing + " sem oferta");
+  for (const [p, g] of a.groups) {
+    if (g.short)
+      notes.push(
+        esc(p.name) +
+          " · faltam " +
+          money(cents(p.minimum) - g.subtotal) +
+          " para o mínimo",
+      );
+    if (g.blocked) notes.push(esc(p.name) + " · sem entrega ou retirada");
+  }
+  return (
+    "<b>" +
+    price +
+    "</b> · " +
+    (a.valid ? "Completa" : notes.join(" · ") || "Sem materiais")
+  );
+}
+function scenarioCard(title, a, items, active) {
+  const { cost, sale } = scenarioTotals(a);
+  const estimate = a.valid
+    ? "<p>Venda prevista " +
+      money(sale) +
+      " · lucro estimado " +
+      money(sale - cost) +
+      "</p>"
+    : "";
+  const details = items
+    .map((i, j) => {
+      const line = a.lines[j];
+      return line
+        ? "<li>" +
+            esc(line.qty + " × " + line.name) +
+            " · <b>" +
+            esc(line.store) +
+            "</b> · " +
+            money(line.cost) +
+            "</li>"
+        : "<li>" + esc(i.qty + " × " + i.name) + " · Sem oferta válida</li>";
+    })
+    .join("");
+  const charges = [...a.groups]
+    .map(
+      ([p, g]) =>
+        "<p>" +
+        esc(p.name) +
+        " · " +
+        money(g.subtotal) +
+        " em produtos · desconto " +
+        money(g.discount) +
+        " · logística " +
+        money(g.extra) +
+        "</p>",
+    )
+    .join("");
+  return (
+    '<article class="scenarioCard' +
+    (active ? " pick" : "") +
+    '"><h3>' +
+    esc(title) +
+    (active ? " · Em uso" : "") +
+    "</h3>" +
+    planCaption(a) +
+    "<p>" +
+    a.lines.filter(Boolean).length +
+    " de " +
+    items.length +
+    " materiais</p>" +
+    estimate +
+    charges +
+    "<details open><summary>Itens da cotação</summary><ol>" +
+    details +
+    "</ol></details></article>"
+  );
+}
+function compare(simulation = false) {
+  const l = list();
+  if (!l) return empty("Cadastrar lista", 1);
+  const ps = comparisonStores();
+  if (!ps.length) return empty("Cadastrar fornecedor", 3);
+  const { single, mix, split } = scenarios();
+  const { rows, totals } = supplierTotals(l, ps, mix);
+  const raw = (a) => a.lines.reduce((sum, line) => sum + (line?.cost || 0), 0);
+  const mixed = l.items
+    .map((original, j) => {
+      const i = rows[j],
+        a = offers(i, ps),
+        lo = i.prices[a[0]?.id],
+        hi = i.prices[a.at(-1)?.id];
+      const choices = [
+        ...usableVariants(original),
+        ...originalOffers(original, ps),
+      ];
+      const choicesByStore = ps
+        .map((p) =>
+          supplierCell(original, i, p, lo).replace(
+            "</td>",
+            () => storeOptions(original, p, choices) + "</td>",
+          ),
+        )
+        .join("");
+      const opts = [
+        { id: "", name: "Auto · " + (split.lines[j]?.store || "sem oferta") },
+        ...a.map((p) => ({
+          id: p.id,
+          name: p.name + " · " + money(cents(i.prices[p.id])),
+        })),
+      ];
+      if (original.winner && !find(a, original.winner))
+        opts.push({ id: original.winner, name: "Rever fornecedor" });
+      const choice = select(
+        "winner",
+        "",
+        opts,
+        original.winner || "",
+        'data-win="' +
+          esc(original.id) +
+          '" data-key="mix:' +
+          esc(original.id) +
+          '" aria-label="Fornecedor do Mix · ' +
+          esc(i.name) +
+          '"',
+      );
+      const line = mix.lines[j];
+      return (
+        "<tr><td>" +
+        esc(i.name) +
+        (!simulation && i.options
+          ? button("Variações", "options:" + i.id, "soft")
+          : "") +
+        "</td><td>" +
+        i.qty +
+        "</td>" +
+        choicesByStore +
+        '<td class="mixCell">' +
+        choice +
+        (line
+          ? "<b>" +
+            money(line.cost) +
+            "</b><br><small>" +
+            esc(line.store) +
+            "</small>"
+          : "Rever escolha") +
+        "</td>" +
+        [lo, hi, hi - lo]
+          .map(
+            (n) =>
+              "<td>" + (Number.isFinite(n) ? money(cents(n)) : "—") + "</td>",
+          )
+          .join("") +
+        "</tr>"
+      );
+    })
+    .join("");
+  return (
+    (simulation ? "" : picker()) +
     panel(
       "Cenários de compra",
-      `<p>Divisão por item com logística e variações selecionadas • ${comparisonCost(split)}</p>
- ${ps.map((p, j) => `<p>Somente ${esc(p.name)} ${p.portal ? esc(p.mode + " • " + p.lead + " • " + p.valid) : ""} • ${comparisonCost(single[j])}</p>`).join("")}
- <p>Melhor compra integral • ${integral.length ? esc(ps[single.findIndex((a) => a.valid && a.total === Math.min(...integral))].name) + " · " + money(Math.min(...integral)) : "Nenhuma oferta completa"}</p><b>Recomendação • ${comparisonCost(recommended)}</b>
- <p>Economia potencial frente à melhor compra integral • ${best && integral.length ? money(Math.min(...integral) - best.total) : "—"}</p>
- <small>Estimativa por menor preço nos grupos de lojas, com mínimo, frete, deslocamento e descontos. Acima de 8 lojas, compara apenas compras integrais e a divisão geral. Não garante o ótimo global.</small>`,
+      scenarioPicker(ps) +
+        "<p>A principal define o produto dentro de cada loja. O Mix começa com o menor preço unitário válido por linha. Troque o fornecedor no Mix sem alterar as cotações das lojas.</p>" +
+        ps
+          .map(
+            (p, j) =>
+              "<p>" +
+              esc(p.name) +
+              (p.portal
+                ? " · " + esc([p.mode, p.lead, p.valid].join(" · "))
+                : "") +
+              " · " +
+              planCaption(single[j]) +
+              "</p>",
+          )
+          .join("") +
+        "<p>Mix · " +
+        planCaption(mix) +
+        "</p><small>Totais acima com descontos e logística. Uma cotação incompleta mostra apenas os itens disponíveis.</small>",
     ) +
     panel(
       "Preços unitários",
-      `<div class=scroll><table><tr>${["Item", "Qtd.", ...ps.map((p) => p.name), "Menor", "Maior", "Diferença", "Recomendado", "Selecionado"].map((t) => "<th>" + esc(t) + "</th>").join("")}</tr>
- ${l.items
-   .map((original, j) => {
-     const i = variantItem(original);
-     const a = offers(i),
-       lo = i.prices[a[0]?.id],
-       hi = i.prices[a.at(-1)?.id];
-     return `<tr><td>${esc(i.name)}</td><td>${i.qty}</td>${ps
-       .map((p) => {
-         const v = i.prices[p.id];
-         return `<td class="${currentOffer(i, p) && !details(i, p).alternative && Number.isFinite(v) && v === lo ? "low" : ""}">${!currentOffer(i, p) ? "Referência vencida ou sem validade" : details(i, p).alternative ? "Alternativa a revisar · " + esc(details(i, p).alternative) : v === null ? "Sem estoque" : v === undefined ? "Pendente" : money(cents(v)) + "<br><small>Total " + money(cents(v) * i.qty) + "</small>"}</td>`;
-       })
-       .join("")}
- ${[lo, hi, hi - lo].map((v) => "<td>" + (Number.isFinite(v) ? money(cents(v)) : "—") + "</td>").join("")}
- <td>${esc(recommended?.lines[j]?.store || "—")}</td><td>${i.options ? button(selected.lines[j]?.name ? (original.primaryVariant ? "★ " : "") + esc(selected.lines[j].name) + " · " + money(selected.lines[j].cost / original.qty) : "Revisar opções", "options:" + i.id, "soft") : select("winner", "", [{ id: "", name: "Auto · " + (recommended.lines[j]?.store || "—") }, ...a, ...(i.winner && !find(a, i.winner) ? [{ id: i.winner, name: "Rever escolha" }] : [])], i.winner, 'data-win="' + i.id + '"')}</td></tr>`;
-   })
-   .join("")}</table></div>`,
+      '<div class="scroll mixScroll"><table><thead><tr>' +
+        [
+          "Item",
+          "Qtd.",
+          ...ps.map((p) => p.name),
+          "Mix · fornecedor",
+          "Menor",
+          "Maior",
+          "Diferença",
+        ]
+          .map((t) => "<th>" + esc(t) + "</th>")
+          .join("") +
+        "</tr></thead><tbody>" +
+        mixed +
+        '</tbody><tfoot><tr><th colspan="2">Total dos materiais</th>' +
+        totals.map((t) => "<td>" + supplierBreakdown(t) + "</td>").join("") +
+        '<td class="mixCell"><b>' +
+        money(raw(mix)) +
+        "</b><br>" +
+        mix.lines.filter(Boolean).length +
+        ' itens no Mix</td><td colspan="3"></td></tr></tfoot></table></div>' +
+        "<p>Rodapé sem descontos e logística. A cotação original soma os valores registrados, inclusive preços para revisão. A primeira soma usa as principais válidas.</p>",
     ) +
     panel(
       "Compras por fornecedor",
-      shopping(selected) + button("Ver financeiro", "go:8"),
+      '<div class="scenarioCards">' +
+        ps
+          .map((p, j) =>
+            scenarioCard(p.name, single[j], l.items, l.budgetStore === p.id),
+          )
+          .join("") +
+        scenarioCard("Mix", mix, l.items, !l.budgetStore) +
+        "</div>" +
+        (simulation ? "" : button("Ver financeiro", "go:8")),
     )
-  );
-}
-function shopping(a) {
-  return (
-    [...a.groups]
-      .map(
-        ([
-          p,
-          g,
-        ]) => `<article><b>${esc(p.name)} · ${money(g.subtotal - g.discount + g.extra)}</b>
- <p>Desconto ${money(g.discount)} · Logística ${money(g.extra)} ${g.short ? "⚠ Abaixo do mínimo" : ""} ${g.blocked ? "⚠ Sem entrega ou retirada" : ""}</p>
- ${g.items.map((i) => `<div>${i.qty} × ${esc(i.options ? labelOption(i.options[p.id]) : i.name)}</div>`).join("")}</article>`,
-      )
-      .join("") + `<p>${a.missing} sem oferta · ${comparisonCost(a)}</p>`
   );
 }
 const costs = {
@@ -247,8 +538,10 @@ const costs = {
   other: "Outros custos",
 };
 function calc(items) {
-  const a = scenarios(items).selected,
-    f = list().finance;
+  return scenarioTotals(scenarios(items).selected);
+}
+function scenarioTotals(a) {
+  const f = list().finance || {};
   const cost =
     a.total +
     Object.keys(costs)
@@ -265,7 +558,14 @@ function calc(items) {
 function summary() {
   const { a, cost, sale } = calc();
   return (
-    "<p>Margem sobre a venda · " +
+    "<p>Orçamento · " +
+    (list().budgetStore
+      ? esc(
+          find(comparisonStores(), list().budgetStore)?.name ||
+            "Fornecedor indisponível",
+        )
+      : "Mix") +
+    "</p><p>Margem sobre a venda · " +
     (sale > 0
       ? ((sale - cost) / sale).toLocaleString("pt-BR", {
           style: "percent",
@@ -273,7 +573,7 @@ function summary() {
         })
       : "—") +
     "</p>" +
-    `${a.valid ? "" : "<b>Prévia parcial</b>" + budgetIssues(a) + a.lines.map((line, j) => (line ? "" : "<p>" + (list().items[j].primaryVariant ? "Revisar variação principal" : "Sem oferta válida") + " • " + (j + 1) + " · " + esc(list().items[j].name) + "</p>")).join("")}
+    `${a.valid ? "" : "<b>Prévia parcial</b>" + budgetIssues(a) + a.lines.map((line, j) => (line ? "" : "<p>" + (supplierPicks(list().items[j]).size ? "Revisar variação principal" : "Sem oferta válida") + " • " + (j + 1) + " · " + esc(list().items[j].name) + "</p>")).join("")}
  ${[
    ["Produtos líquidos", a.products],
    ["Logística das lojas", a.extra],
@@ -292,6 +592,21 @@ function finance() {
     receiptsPanel() +
     (list()
       ? picker() +
+        scenarioPicker() +
+        panel(
+          "Cotações por fornecedor",
+          "<p>Valores brutos por loja. O custo da lista usa apenas o cenário escolhido acima.</p>" +
+            supplierTotals(list(), comparisonStores(), scenarios().mix)
+              .totals.map(
+                (t) =>
+                  "<article><h3>" +
+                  esc(t.name) +
+                  "</h3>" +
+                  supplierBreakdown(t) +
+                  "</article>",
+              )
+              .join(""),
+        ) +
         panel(
           "Custos adicionais e serviço",
           `<small>Valores em reais. O acréscimo incide sobre o custo líquido dos produtos. A margem é o lucro dividido pela venda. Os custos são repassados ao cliente.</small><div id=costs class=grid>${Object.entries(
@@ -341,7 +656,16 @@ function partialBudget(lead) {
     reasons.push("Fora deste orçamento", "Responsável fornecerá");
     return select(
       "include" + j,
-      j + 1 + " · " + esc(item.qty) + " × " + esc(item.name) + (item.primaryVariant ? " · " + primarySummary(item) : ""),
+      j +
+        1 +
+        " · " +
+        esc(item.qty) +
+        " × " +
+        esc(item.name) +
+        (original.lines[j]
+          ? " · " +
+            esc(original.lines[j].store + " · " + original.lines[j].name)
+          : ""),
       choices(reasons),
       reasons[0],
       "data-part",
@@ -486,6 +810,7 @@ function deals() {
     (page === 6
       ? list()
         ? picker() +
+          scenarioPicker() +
           button("Novo orçamento", "budget") +
           button("Orçamento parcial", "partial", "soft") +
           button("Simular margem", "smart", "soft") +

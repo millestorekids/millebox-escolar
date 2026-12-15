@@ -16,6 +16,7 @@ const files = [
   "./sync.js",
   "./quote.js",
   "./sales.js",
+  "./map-preview.js",
   "./prices.js",
   "./requests.js",
   "./parents.js",
