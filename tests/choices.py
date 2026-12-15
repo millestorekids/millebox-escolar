@@ -209,6 +209,38 @@ with subprocess.Popen(['node','tests/portal.mjs','--bridge'],stdin=subprocess.PI
     assert len(set(ids))==17 and all(i+'.jpg' in objects for i in ids)
     assert other.evaluate("async id=>(await readPhoto(id)).size>0",ids[-1])
     print('OK conflito, 11/27, 17 fotos em materiais e variações, limite, reenvio e leitura externa')
+    p=new(390)
+    p.evaluate(auth+"""const l={...newList(),name:'Teste mínimo',budgetStore:'a',items:SEED.map(([,name],j)=>({id:uid(),qty:1,name,prices:j===23||j===24?{}:{a:j===0?29.02:10}})),finance:{margin:30}};
+      s.lists.push(l);s.suppliers.push({id:'a',name:'Loja privada',minimum:500});s.clients.push({id:'c',name:'Familia A'});
+      s.current='a';s.selected=l.id;persist();go(6)""")
+    p.click('[data-act=budget]')
+    assert '349,73' in p.inner_text('#partialTotal') and '269,02' in p.inner_text('#partialTotal')
+    p.select_option('[name=client]','c')
+    p.fill('[name=student]','Estudante Teste')
+    p.click('#form footer button:last-child')
+    p.wait_for_function("s.deals.length===1")
+    p.evaluate("clearTimeout(timer);box.pending=false;persist()")
+    assert p.evaluate('s.deals[0].client==="c" && s.deals[0].lines.length===25 && s.deals[0].minimums.length===1')
+    with p.expect_download() as f:
+        p.click('[data-act^="fileBudget:"]')
+    assert 'Estudante Teste' in f.value.suggested_filename
+    p.evaluate("list().items[0].prices.a=999")
+    p.click('[data-act^="approval:"]')
+    p.click('#form footer button:last-child')
+    link=p.input_value('#familyURL')
+    p.keyboard.press('Escape')
+    parent=new(390,link)
+    parent.wait_for_selector('#approve:enabled')
+    assert '349,73' in parent.inner_text('#total')
+    assert all(x not in parent.inner_text('body') for x in ['Loja privada','Estudante Teste','Familia A','269,02'])
+    parent.click('#approve')
+    parent.wait_for_function("document.querySelector('#feedback').textContent.includes('recebidas')")
+    p.evaluate("familyOrders()")
+    for status in [3,4,5]:
+        p.locator('[data-step]').first.click()
+        p.wait_for_function(f"document.querySelector('#form article').innerText.includes(choiceStages[{status+1}])")
+    assert p.evaluate('s.deals.length===1 && s.deals[0].state==="Aguardando pagamento"')
+    print("OK 25/27, mínimo, arquivo, link, aprovação e pagamento pendente")
     assert not errors,errors
     print('OK Bosque, fotos, variações, fornecedor, 2 famílias, totais, snapshots, revogação e pedido')
     b.close()

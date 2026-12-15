@@ -127,3 +127,13 @@ O Mix começa pelo menor preço válido por linha antes de descontos e logístic
 Em **Usar no orçamento e no Financeiro**, selecione uma loja ou o Mix. Trocar de cenário preserva o Mix. Orçamentos já gravados mantêm os valores. Em um orçamento de loja única, as opções da família ficam restritas à loja.
 
 No Preview de fix/mapa-fornecedores, abra Mapa comparativo → Conferir mapa da nuvem. A consulta autenticada GET lê listas e fornecedores da última revisão da conta. As simulações são descartadas ao fechar. Para testar, execute `VERCEL_ENV=preview VERCEL_GIT_COMMIT_REF=fix/mapa-fornecedores node preview.mjs`, depois `python tests/map.py` e `python tests/mix.py` com dados simulados. Sem migração SQL. Para reverter, restaure o deployment anterior. Essa versão anterior não interpreta as novas escolhas por loja. Confira a composição antes de gerar novos orçamentos após rollback.
+
+### Orçamento por aluno e mínimo do distribuidor
+
+O mínimo é informativo nos novos orçamentos e links. Em Pedidos → Compras consolidadas, selecione pedidos confirmados para conferir o subtotal bruto por fornecedor e quanto falta para o mínimo cadastrado. Essa consulta não soma automaticamente todos os pedidos da base. Links anteriores mantêm as condições originais.
+
+Em Orçamentos, informe o aluno e selecione o responsável se desejar. Confira o registro salvo e baixe o resumo em TXT se necessário. O nome do aluno aparece no painel e no nome do arquivo. Guarde o arquivo em dispositivo privado. Para enviar, use **Link de aprovação** no registro e revise as descrições. A proposta fixa contém os itens incluídos, as exclusões e o total salvo. Não inclui fotos nem troca de opções. Para variações e fotos, use Personalizar para família. Copie o link na emissão. Quem tiver o link pode responder uma vez. Para substituir um link ativo, revogue-o em Escolhas das famílias.
+
+Após o retorno, revise a disponibilidade em Escolhas das famílias e confirme o pedido. O orçamento vinculado passa a Aguardando pagamento. Lance o recebimento manualmente em Pedidos. Não há cobrança automática.
+
+No Preview da branch fix/orcamento-aluno, use Orçamentos → Testar 25 de 27 itens. A simulação é local e não envia links. Execute `VERCEL_ENV=preview VERCEL_GIT_COMMIT_REF=fix/orcamento-aluno node preview.mjs` e `python tests/budget_demo.py`. O teste integrado tests/choices.py usa Chromium, servidor HTTP local e PGlite com a migração 005 existente. Sem nova migração. Para rollback, suspenda a emissão, confira retornos pendentes, revogue os links ativos dessa versão e retorne ao deployment anterior. Confira pedidos já convertidos antes de importar qualquer retorno na versão antiga.

@@ -16,7 +16,7 @@ with sync_playwright() as w:
  p.evaluate('go(10)')
  p.set_input_files('#restore','tests/compras.json')
  p.wait_for_function('list()?.items.length===27')
- p.evaluate('go(7)')
+ p.evaluate('s.suppliers[0].minimum=20;go(7)')
  before=p.evaluate('JSON.stringify(s.deals)')
  for width in (390,1280):
   p.set_viewport_size(dict(width=width,height=844))
@@ -25,8 +25,10 @@ with sync_playwright() as w:
   assert rows.count()==2
   rows.first.check()
   assert '16,00' in p.inner_text('#buySummary')
+  assert 'Faltam' in p.inner_text('#buySummary') and '14,00' in p.inner_text('#buySummary')
   rows.last.check()
   assert '30,00' in p.inner_text('#buySummary')
+  assert 'Mínimo atingido' in p.inner_text('#buySummary')
   assert '4 × Caneta azul' in p.inner_text('#buySummary')
   assert p.evaluate('modal.scrollWidth<=modal.clientWidth')
   with p.expect_download() as event:

@@ -25,7 +25,7 @@ with sync_playwright() as w:
  s.selected=list().id;go(11);
  }""")
  assert p.evaluate('scenarios().single.map(x=>x.total)')==[5550,4600]
- assert p.evaluate('calc().cost===4500 && !calc().a.valid')
+ assert p.evaluate('calc().cost===4500 && calc().a.valid')
  assert 'faltam' in p.inner_text('.scenarioCards')
  p.select_option('[data-principal=x][data-vendor=b]','b2')
  assert p.evaluate('scenarios().single.map(x=>x.total)')==[5550,5490]
@@ -54,6 +54,6 @@ with sync_playwright() as w:
  p.evaluate('list().items[0].prices.a=null;go(11)')
  assert p.evaluate('calc().a.missing===1 && scenarios().single[1].valid')
  p.select_option('[data-principal=x][data-vendor=a]','')
- assert p.evaluate('calc().a.missing===0 && !calc().a.valid')
+ assert p.evaluate('calc().a.missing===0 && calc().a.valid')
  assert p.evaluate('document.documentElement.scrollWidth<=innerWidth')
  print('OK principais independentes, Mix, mínimo, frete, desconto, família e orçamento preservado')
