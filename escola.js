@@ -71,6 +71,7 @@
   };
   form.onsubmit = async (e) => {
     e.preventDefault();
+    if (send.disabled) return;
     const v = Object.fromEntries(new FormData(form));
     const rows = v.materials
       .split(/\r?\n/)
@@ -106,7 +107,9 @@
       send.textContent = "Confirmar envio";
       return;
     }
-    send.disabled = true;
+    const controls = form.querySelectorAll("input, textarea, button");
+    for (const control of controls) control.disabled = true;
+    send.textContent = "Enviando…";
     try {
       if (!(await submit(doc))?.ok) throw Error();
       form.hidden = true;
@@ -115,7 +118,9 @@
     } catch {
       review.textContent =
         "Envio não confirmado. Confira com a equipe antes de tentar novamente.";
-      send.disabled = false;
+      reviewed = "";
+      send.textContent = "Revisar lista";
+      for (const control of controls) control.disabled = false;
     }
   };
 })();

@@ -22,3 +22,7 @@ Ainda falta validar o deployment e a integração real em aparelhos distintos. N
 Em 8018430, trocar apenas o fragmento da URL mantinha o formulário anterior aberto. O teste com um fragmento inválido falhou por tempo esgotado. Agora a troca recarrega o convite e a submissão exige que o fragmento ainda corresponda ao formulário. A correção também preserva o número original das linhas inválidas, mesmo com linhas vazias.
 
 Os dois cenários acima passaram com troca de convite, retorno ao válido, indicação da linha 4 e edição de uma lista já revisada antes de confirmar. A importação recebeu a quantidade editada. A consulta de produção continuou bloqueada por HTTP 403.
+
+### Interrupção durante a confirmação
+
+Em 56f0cde, com a requisição suspensa, os campos ainda aceitavam alterações que não iriam no envio. O teste integrado reproduziu a falha. Agora o formulário bloqueia alterações durante a confirmação. Ao interromper a primeira tentativa antes de alcançar o banco isolado, o teste confirmou que a lista permaneceu editável com o conteúdo original, passou por nova revisão e chegou à importação. Os dois cenários acima passaram. Se a resposta se perder após o servidor gravar, a orientação permanece conferir com a equipe antes de tentar novamente. Não há reenvio automático.

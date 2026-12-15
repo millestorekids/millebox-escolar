@@ -76,6 +76,23 @@ with ExitStack() as stack, sync_playwright() as w:
  q.click('#send')
  assert '2 × lápis' in q.inner_text('#review')
  assert q.locator('#review img').count()==0
+ if pilot:
+  # Interromper somente a primeira confirmação, antes de chegar ao banco.
+  pending=[]
+  q.route("**/rpc/mb_school_submit",lambda r:pending.append(r),times=1)
+  original=q.input_value('textarea')
+  with q.expect_request('**/rpc/mb_school_submit'):
+   q.click('#send')
+  locked=q.locator('form input:enabled, form textarea:enabled').count()==0
+  pending[0].abort('internetdisconnected')
+  q.wait_for_selector('text=Envio não confirmado')
+  assert q.input_value('textarea')==original and q.is_editable('textarea')
+  assert locked, 'Campos editáveis durante envio'
+  assert q.inner_text('#send')=='Revisar lista'
+  q.click('#send')
+  assert '2 × lápis' in q.inner_text('#review')
+  assert q.inner_text('#send')=='Confirmar envio'
+  print('OK interrupção, preservação dos campos e nova revisão')
  q.click('#send')
  q.wait_for_selector('text=Lista recebida')
  q.reload()
