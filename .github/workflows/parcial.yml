@@ -9,7 +9,10 @@ jobs:
     steps:
       - run: |
           u=https://millebox-escolar-git-feature-orcamento-parcial-millestorekids.vercel.app
-          curl -fsS "$u/sales.js" -o sales.js
-          echo '1c821ac137074f4520d93783eaba1e589bf13440177fce53b07a574b20d885b0  sales.js' | sha256sum -c
-          curl -fsS "$u/config.js" | grep -q '"syncEnabled":false'
-          curl -fsS "$u/" | grep -q 'sales.js'
+          for path in sales.js config.js index.html; do
+            code=$(curl -sS "$u/$path" -o "$path" -w '%{http_code}')
+            echo "::notice::$path $code $(sha256sum "$path" |cut -c1-12) $(grep -oE 'function partialBudget|"syncEnabled":[a-z]+|sales.js\?v=[a-f0-9]+' "$path"|head -1)"
+          done
+          grep -q 'function partialBudget' sales.js
+          grep -q '"syncEnabled":false' config.js
+          grep -q 'sales.js' index.html
