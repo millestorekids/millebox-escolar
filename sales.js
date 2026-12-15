@@ -210,7 +210,7 @@ function compare() {
        })
        .join("")}
  ${[lo, hi, hi - lo].map((v) => "<td>" + (Number.isFinite(v) ? money(cents(v)) : "—") + "</td>").join("")}
- <td>${esc(recommended?.lines[j]?.store || "—")}</td><td>${i.options ? button(selected.lines[j]?.name ? esc(selected.lines[j].name) : "Revisar opções", "options:" + i.id, "soft") : select("winner", "", [{ id: "", name: "Auto · " + (recommended.lines[j]?.store || "—") }, ...a, ...(i.winner && !find(a, i.winner) ? [{ id: i.winner, name: "Rever escolha" }] : [])], i.winner, 'data-win="' + i.id + '"')}</td></tr>`;
+ <td>${esc(recommended?.lines[j]?.store || "—")}</td><td>${i.options ? button(selected.lines[j]?.name ? (original.primaryVariant ? "★ " : "") + esc(selected.lines[j].name) + " · " + money(selected.lines[j].cost / original.qty) : "Revisar opções", "options:" + i.id, "soft") : select("winner", "", [{ id: "", name: "Auto · " + (recommended.lines[j]?.store || "—") }, ...a, ...(i.winner && !find(a, i.winner) ? [{ id: i.winner, name: "Rever escolha" }] : [])], i.winner, 'data-win="' + i.id + '"')}</td></tr>`;
    })
    .join("")}</table></div>`,
     ) +
@@ -273,7 +273,7 @@ function summary() {
         })
       : "—") +
     "</p>" +
-    `${a.valid ? "" : "<b>Prévia parcial</b>" + budgetIssues(a) + a.lines.map((line, j) => (line ? "" : "<p>Sem oferta válida • " + (j + 1) + " · " + esc(list().items[j].name) + "</p>")).join("")}
+    `${a.valid ? "" : "<b>Prévia parcial</b>" + budgetIssues(a) + a.lines.map((line, j) => (line ? "" : "<p>" + (list().items[j].primaryVariant ? "Revisar variação principal" : "Sem oferta válida") + " • " + (j + 1) + " · " + esc(list().items[j].name) + "</p>")).join("")}
  ${[
    ["Produtos líquidos", a.products],
    ["Logística das lojas", a.extra],
@@ -341,7 +341,7 @@ function partialBudget(lead) {
     reasons.push("Fora deste orçamento", "Responsável fornecerá");
     return select(
       "include" + j,
-      j + 1 + " · " + esc(item.qty) + " × " + esc(item.name),
+      j + 1 + " · " + esc(item.qty) + " × " + esc(item.name) + (item.primaryVariant ? " · " + primarySummary(item) : ""),
       choices(reasons),
       reasons[0],
       "data-part",
@@ -483,6 +483,7 @@ function budget() {
 function deals() {
   const a = s.deals.filter((d) => (page === 6 ? stage(d) < 2 : stage(d) >= 2));
   return (
+    (page===6 && (aiOnly || window.milleboxTest.shopEnabled) ? button("Loja virtual","shop") : "") +
     (page === 6
       ? list()
         ? picker() +
@@ -500,7 +501,7 @@ function deals() {
         panel(
           esc(d.student) + " · " + money(d.sale),
           `${esc(find(s.clients, d.client)?.name)} · ${esc(d.name)} · ${date(d.time)}
- <p>${esc(d.state)}</p>${d.omitted?.length ? "<p>" + esc(omittedText(d)).replaceAll("\n", "<br>") + "</p>" : ""}${stage(d) >= 0 && stage(d) < 7 ? button("WhatsApp", "message:deal:" + d.id, "soft") : ""}${smartDetails(d)}${page === 7 ? receiptButton(d) + deliveryCard(d) : ""}<details><summary>Materiais</summary>${d.lines.map((i) => `<div>${esc(i.store)} · ${esc(i.qty)} × ${esc(i.name)}</div>`).join("")}</details>${button("Atualizar status", "stage:" + d.id)}`,
+ <p>${esc(d.state)}${d.shopMode ? " · Loja · "+esc(d.shopMode) : ""}</p>${d.omitted?.length ? "<p>" + esc(omittedText(d)).replaceAll("\n", "<br>") + "</p>" : ""}${stage(d) >= 0 && stage(d) < 7 ? button("WhatsApp", "message:deal:" + d.id, "soft") : ""}${smartDetails(d)}${page === 7 ? receiptButton(d) + deliveryCard(d) : ""}<details><summary>Materiais</summary>${d.lines.map((i) => `<div>${esc(i.store)} · ${esc(i.qty)} × ${esc(i.name)}</div>`).join("")}</details>${button("Atualizar status", "stage:" + d.id)}`,
         ),
       )
       .join("") +

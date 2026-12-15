@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <title>Loja • MilleBox Escolar</title>
+    <link rel="stylesheet" href="loja.css" />
+  </head>
+  <body>
+    <header>
+      <b><span>✦</span> MilleBox Escolar</b><small>Loja de kits</small>
+    </header>
+    <main>
+      <p hidden id="pilot">
+        Homologação local • apenas neste navegador. Use dados fictícios.
+      </p>
+      <section id="browse">
+        <div class="banner">
+          <div>
+            <small>VOLTA ÀS AULAS</small>
+            <h1>Encontre o kit da sua turma</h1>
+            <p>Escolha a lista e ajuste os materiais que precisa.</p>
+          </div>
+          <img src="kit.svg" alt="" />
+        </div>
+        <label
+          >Busque por escola, ano, série ou turma<input
+            type="search"
+            id="filter"
+            placeholder="Escola ou turma"
+        /></label>
+        <div id="cards">Carregando kits…</div>
+      </section>
+      <section hidden id="custom">
+        <button class="light" id="back">← Todos os kits</button>
+        <h1 id="heading"></h1>
+        <p id="school"></p>
+        <p>
+          Escolha as opções e ajuste as quantidades. Use zero para retirar um
+          item.
+        </p>
+        <button class="light" id="full">Kit completo</button>
+        <button class="light" id="clear">Zerar quantidades</button>
+        <div id="items"></div>
+        <div class="bar">
+          <div id="sum" aria-live="polite"></div>
+          <button id="next">Revisar carrinho</button>
+        </div>
+      </section>
+      <section id="checkout" hidden>
+        <button class="light" id="change">← Ajustar kit</button>
+        <h1>Seu carrinho</h1>
+        <div id="receipt"></div>
+        <form>
+          <h2>Quem está pedindo?</h2>
+          <label
+            >Responsável<input
+              name="adult"
+              required
+              minlength="2"
+              maxlength="80"
+              autocomplete="name" /></label
+          ><label
+            >Primeiro nome do aluno<input
+              name="student"
+              required
+              maxlength="60"
+              autocomplete="off" /></label
+          ><label
+            >WhatsApp com DDD<input
+              name="phone"
+              required
+              inputmode="tel"
+              placeholder="(11) 90000-0000" /></label
+          ><label
+            >Como prefere receber?<select name="mode">
+              <option>Retirada</option>
+              <option>Entrega</option>
+            </select></label
+          >
+          <p>
+            Frete não incluído. A equipe confirmará disponibilidade, prazo e
+            eventual taxa antes do pagamento.
+          </p>
+          <label
+            ><input type="checkbox" required /> Autorizo o uso destes dados pela
+            MilleBox para atender esta solicitação.</label
+          ><button>Enviar solicitação</button>
+          <p role="alert" id="error"></p>
+        </form>
+      </section>
+      <section hidden id="done">
+        <h1>Solicitação recebida</h1>
+        <p id="code"></p>
+        <p>Aguarde a confirmação da equipe. Nenhum pagamento foi realizado.</p>
+        <a id="wa" target="_blank" rel="noopener noreferrer"
+          >Continuar no WhatsApp ↗</a
+        >
+        <p>
+          <button class="light" onclick="location.reload()">
+            Ver outros kits
+          </button>
+        </p>
+      </section>
+    </main>
+    <script src="config.js"></script>
+    <script src="shop-local.js"></script>
+    <script src="loja.js"></script>
+  </body>
+</html>

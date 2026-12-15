@@ -29,7 +29,7 @@ function variantStore(v) {
   return v.request ? "portal_" + v.request : v.supplier || unassigned.id;
 }
 function variantItem(i, respectPrimary = false) {
-  if (!variants(i).length) return i;
+  if (!variants(i).length && !i.primaryVariant) return i;
   const x = { ...i, prices: {}, entries: {}, winner: undefined, options: {} };
   for (const v of usableVariants(i)) {
     if (respectPrimary && i.primaryVariant && i.primaryVariant !== v.id) continue;
@@ -41,18 +41,25 @@ function variantItem(i, respectPrimary = false) {
   }
   return x;
 }
+function primarySummary(i) {
+  if (!i.primaryVariant) return "";
+  const v = find(usableVariants(i), i.primaryVariant);
+  return v
+    ? "★ Principal · " + esc(labelOption(v)) + " · " + money(v.cost) +
+        " por unidade · " + money(v.cost * i.qty) + " de custo"
+    : "Principal indisponível. Escolha outra opção ou volte ao menor preço.";
+}
 function openVariants(i) {
   const available = usableVariants(i);
   const primary = find(available, i.primaryVariant);
   const status = i.primaryVariant
-    ? (primary ? "Principal no orçamento · " + esc(labelOption(primary)) + " · " + money(primary.cost)
-        : "Principal indisponível. Escolha outra opção para concluir o orçamento.") +
+    ? primarySummary(i) +
       button("Voltar ao menor preço", "autoV:" + i.id, "soft")
     : "Seleção automática pelo menor preço.";
   const cards = variants(i)
     .map(
       (v) =>
-        `<article><strong>${esc(labelOption(v))} · ${money(v.cost)}</strong><p>${esc(find(s.suppliers, v.supplier)?.name)} · ${esc(v.date)} · ${!v.active ? "Inativa" : !v.available ? "Sem estoque" : !v.compatible ? "Revisar compatibilidade" : !available.includes(v) ? "Revisar especificações, vínculo ou validade" : "Disponível"}</p><div class=bar>${v === primary ? "<strong>Principal</strong>" : available.includes(v) ? button("Usar no orçamento", "primaryV:" + i.id + ":" + v.id) : ""}${button("Editar", "variant:" + i.id + ":" + v.id)}${button("Duplicar", "cloneV:" + i.id + ":" + v.id, "soft")}${button("Fotos (" + (v.photos || []).length + ")", "photos:" + i.id + ":" + v.id, "soft")}${button(v.active ? "Desativar" : "Ativar", "toggleV:" + i.id + ":" + v.id, "soft")}</div></article>`,
+        `<article class="${v === primary ? "pick" : ""}">${v.photos?.[0] ? mini(v.photos[0]) : ""}<strong>${esc(labelOption(v))} · ${money(v.cost)}</strong><p>${esc(find(s.suppliers, v.supplier)?.name)} · ${esc(v.date)} · ${!v.active ? "Inativa" : !v.available ? "Sem estoque" : !v.compatible ? "Revisar compatibilidade" : !available.includes(v) ? "Revisar especificações, vínculo ou validade" : "Disponível"}</p><div class=bar>${v === primary ? "<strong>Principal</strong>" : available.includes(v) ? button("Definir como principal", "primaryV:" + i.id + ":" + v.id) : ""}${button("Editar", "variant:" + i.id + ":" + v.id)}${button("Duplicar", "cloneV:" + i.id + ":" + v.id, "soft")}${button("Fotos (" + (v.photos || []).length + ")", "photos:" + i.id + ":" + v.id, "soft")}${button(v.active ? "Desativar" : "Ativar", "toggleV:" + i.id + ":" + v.id, "soft")}</div></article>`,
     )
     .join("");
   edit(
@@ -61,6 +68,7 @@ function openVariants(i) {
     () => {},
     "Concluir",
   );
+  drawPhotos($("form"));
 }
 function editVariant(i, v, copy) {
   const a = v || {},

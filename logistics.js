@@ -69,7 +69,7 @@ function dispatchDialog(d) {
   edit(
     "Logística · " + esc(d.student),
     `<p>${esc(d.name)} · ${esc(d.state)} · Pagamento ${b.label}${b.left ? " · " + money(b.left) : ""}</p>
- ${select("mode", "Modalidade", choices(dispatchModes), x?.mode)}
+ ${select("mode", "Modalidade", choices(dispatchModes), x?.mode || d.shopMode)}
  ${field("day", "Data combinada", x?.day || "", "date", "required")}
  ${field("hour", "Horário de São Paulo (opcional)", x?.hour || "", "time")}
  ${field("place", "Endereço ou ponto de encontro", x?.place || "", "text", 'required maxlength="180" autocomplete="off"')}
