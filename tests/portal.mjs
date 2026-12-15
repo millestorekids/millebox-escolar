@@ -25,6 +25,7 @@ await db.exec(
   "create schema storage;create table storage.buckets(id text,name text,public boolean,file_size_limit int,allowed_mime_types text[]);create table storage.objects(bucket_id text,name text);alter table storage.objects enable row level security;grant usage on schema storage to authenticated;grant select, insert on storage.objects to authenticated;",
 );
 await db.exec(fs.readFileSync("migrations/005_choices.sql", "utf8"));
+await db.exec(fs.readFileSync("migrations/009_interactive.sql", "utf8"));
 await db.exec(`insert into millebox_portal.managers values ('${a}');`);
 const setUser = async (user) =>
   db.exec(

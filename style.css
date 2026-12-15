@@ -812,3 +812,14 @@ dialog:has(#cloudReport) {width:min(96%,1280px)}
 .mixScroll td label {margin:6px 0}
 #cloudReport .mixScroll thead th {top:0}
 .scenarioCard.pick{border:2px solid #107e77;background:#f0faf8}
+
+.choose .stepper {display:flex;align-items:center;gap:8px;margin-top:10px}
+.choose .stepper button {min-width:44px;font-size:20px}
+.choose .stepper input {text-align:center;margin:0;min-width:0}
+.choose .removeItem {display:block;margin-top:10px}
+.choose article.removed {background:#fff5ee}
+#warning {background:#fff3d6;padding:14px;border-radius:12px}
+.changeLine {border-left:4px solid #168078;margin:8px 0;padding:8px;overflow-wrap:anywhere}
+.changeLine.drop {border-color:#ad3029}
+.changeLine.editQty {border-color:#d99000}
+.changeLine.swap {border-color:#3477cd}

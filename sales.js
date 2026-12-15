@@ -870,6 +870,9 @@ function budget() {
 function deals() {
   const a = s.deals.filter((d) => (page === 6 ? stage(d) < 2 : stage(d) >= 2));
   return (
+    (page === 6 && aiOnly && window.milleboxTest.quotePreview
+      ? button("Simular orçamento da nuvem", "flexPreview")
+      : "") +
     (page === 6 &&
     aiOnly &&
     window.milleboxTest.budgetDemo &&
@@ -894,7 +897,7 @@ function deals() {
         panel(
           esc(d.student) + " · " + money(d.sale),
           `${esc(find(s.clients, d.client)?.name || "Sem vínculo")} · ${esc(d.name)} · ${date(d.time)}
- <p>${esc(d.state)}</p>${d.omitted?.length ? "<p>" + esc(omittedText(d)).replaceAll("\n", "<br>") + "</p>" : ""}${stage(d) >= 0 && stage(d) < 7 ? button("WhatsApp", "message:deal:" + d.id, "soft") : ""}${d.minimums?.length ? "<p>Mínimo para compra consolidada · " + esc(d.minimums.join(", ")) + "</p>" : ""}${page === 6 ? button("Link de aprovação", "approval:" + d.id) + button("Baixar orçamento", "fileBudget:" + d.id, "soft") : ""}${smartDetails(d)}${page === 7 ? receiptButton(d) + deliveryCard(d) : ""}<details><summary>Materiais</summary>${d.lines.map((i) => `<div>${esc(i.store)} · ${esc(i.qty)} × ${esc(i.name)}</div>`).join("")}</details>${button("Atualizar status", "stage:" + d.id)}`,
+ <p>${esc(d.state)}</p>${d.omitted?.length ? "<p>" + esc(omittedText(d)).replaceAll("\n", "<br>") + "</p>" : ""}${stage(d) >= 0 && stage(d) < 7 ? button("WhatsApp", "message:deal:" + d.id, "soft") : ""}${d.minimums?.length ? "<p>Mínimo para compra consolidada · " + esc(d.minimums.join(", ")) + "</p>" : ""}${page === 6 ? button("Link de aprovação", "approval:" + d.id) + button("Baixar orçamento", "fileBudget:" + d.id, "soft") : ""}${d.sentQuote ? "<details><summary>Orçamento enviado · " + money(d.sentQuote.sale) + "</summary>" + d.sentQuote.lines.map((x) => "<p>" + esc(x.qty + " × " + x.name) + "</p>").join("") + "</details>" : ""}${smartDetails(d)}${page === 7 ? receiptButton(d) + deliveryCard(d) : ""}<details><summary>Materiais</summary>${d.lines.map((i) => `<div>${esc(i.store)} · ${esc(i.qty)} × ${esc(i.name)}</div>`).join("")}</details>${button("Atualizar status", "stage:" + d.id)}`,
         ),
       )
       .join("") +

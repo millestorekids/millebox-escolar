@@ -7,6 +7,8 @@ document.addEventListener("click", async (e) => {
   const row = b.closest("[data-item]");
   try {
     switch (op) {
+      case "flexPreview":
+        return await cloudBudget(b);
       case "cloudMap":
         return await previewMap(b);
       case "message":
@@ -224,7 +226,37 @@ document.addEventListener("click", async (e) => {
               "number",
               "min=0 step=0.01 required",
             ),
-          (v) => {
+          async (v) => {
+            if (
+              stage(d) < 2 &&
+              stages.indexOf(v.state) >= 2 &&
+              window.milleboxTest.flexible &&
+              choicesOn()
+            ) {
+              try {
+                const rows = await choicesAdmin("list");
+                if (
+                  rows.some(
+                    (r) =>
+                      r.snapshot.flexible &&
+                      r.snapshot.dealId === d.id &&
+                      !r.revoked_at &&
+                      (r.accepted_at || Date.parse(r.expires_at) > Date.now()),
+                  )
+                ) {
+                  notify(
+                    "Revise o link interativo em Escolhas das famílias antes de criar o pedido.",
+                  );
+                  return false;
+                }
+                if (find(s.deals, k) !== d || conflict || failed) throw Error();
+              } catch {
+                notify(
+                  "Não foi possível conferir os retornos. Tente novamente.",
+                );
+                return false;
+              }
+            }
             if (d.dispatch && d.state !== v.state) {
               if (
                 ["Aguardando entrega", "Entregue"].includes(v.state) &&

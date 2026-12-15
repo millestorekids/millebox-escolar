@@ -44,6 +44,8 @@ client.schoolPilot = process.env.VERCEL_ENV === "preview" &&
   !client.syncEnabled;
 client.schoolsEnabled = client.schoolPilot ||
   (client.syncEnabled && process.env.MB_SCHOOL_RELEASE === "schools-007");
+client.quotePreview = !client.syncEnabled && process.env.VERCEL_ENV==="preview" && process.env.VERCEL_GIT_COMMIT_REF==="feature/v311-interativo";
+client.flexible = client.quotePreview || (client.choicesEnabled && process.env.MB_FLEX_RELEASE==="flex-009");
 client.budgetDemo = !client.syncEnabled && process.env.VERCEL_ENV === "preview" && process.env.VERCEL_GIT_COMMIT_REF === "fix/orcamento-aluno";
 client.mapReadOnly = !client.syncEnabled && process.env.VERCEL_ENV === "preview" && process.env.VERCEL_GIT_COMMIT_REF === "fix/mapa-fornecedores";
 client.teamSync = client.syncEnabled && process.env.MB_TEAM_SYNC === "006";

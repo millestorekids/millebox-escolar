@@ -140,6 +140,208 @@ function savedQuote(d) {
     discount: Math.max(0, -adjustment),
   };
 }
+function approvalReport(r) {
+  const d = r.snapshot,
+    t = r.response;
+  if (!t || !d.flexible) return "";
+  const rows = d.lines.map((line, i) => {
+    const q = t.picks[i],
+      sum = q.reduce((a, b) => a + b, 0),
+      swap = q.some((v, j) => j > 0 && v);
+    const kind = !sum
+      ? "drop"
+      : swap
+        ? "swap"
+        : sum !== line.qty
+          ? "editQty"
+          : "";
+    const label = !sum
+      ? "Retirado"
+      : swap
+        ? "Variação alterada"
+        : sum !== line.qty
+          ? "Quantidade alterada"
+          : "Mantido";
+    const selected = line.options.flatMap((o, j) =>
+      q[j] ? [q[j] + " × " + o.name] : [],
+    );
+    return (
+      '<div class="changeLine ' +
+      kind +
+      '"><b>' +
+      label +
+      " · " +
+      line.qty +
+      " → " +
+      sum +
+      "</b><br>" +
+      esc(line.name) +
+      (swap
+        ? "<br>Original · " +
+          esc(line.options[0].name) +
+          "<br>" +
+          esc(selected.join(" / "))
+        : "") +
+      "</div>"
+    );
+  });
+  const approved = choiceLines(r);
+  const counts = t.picks.map((row) => row.reduce((a, b) => a + b, 0));
+  const removed = counts.filter((n) => !n).length;
+  const modified = counts.filter((n, i) => n && n !== d.lines[i].qty).length;
+  return (
+    "<h3>Conferência do pedido</h3><p>Enviado " +
+    money(d.sale) +
+    " · Aprovado <b>" +
+    money(t.sale) +
+    "</b> · Diferença " +
+    money(t.sale - d.sale) +
+    "</p><p>Retirados · " +
+    removed +
+    " · Quantidades alteradas · " +
+    modified +
+    "</p><p>Observações · " +
+    esc(t.note || "Nenhuma") +
+    "</p>" +
+    rows.join("") +
+    "<h3>Comprar somente estes materiais</h3>" +
+    approved
+      .map(
+        (l) => "<p>" + esc(l.qty + " × " + l.name + " · " + l.store) + "</p>",
+      )
+      .join("")
+  );
+}
+function previewReturn(frame, doc) {
+  const ctrl = new AbortController();
+  modal.addEventListener(
+    "close",
+    () => {
+      if (!frame.isConnected || !modal.open) ctrl.abort();
+    },
+    { signal: ctrl.signal },
+  );
+  window.addEventListener(
+    "message",
+    (e) => {
+      if (
+        e.origin !== location.origin ||
+        e.source !== frame.contentWindow ||
+        !frame.isConnected ||
+        !e.data?.simulation
+      )
+        return;
+      ctrl.abort();
+      edit(
+        "Simulação · sem gravação",
+        approvalReport({ snapshot: doc, response: e.data }),
+        () => {},
+        "Fechar",
+      );
+    },
+    { signal: ctrl.signal },
+  );
+}
+async function cloudBudget(trigger) {
+  if (!aiOnly || !session || !window.milleboxTest.quotePreview) return;
+  const owner = session.user.id;
+  trigger.disabled = true;
+  try {
+    await refresh();
+    if (session?.user.id !== owner) return;
+    const params = new URLSearchParams({
+      user_id: "eq." + owner,
+      order: "revision.desc",
+      limit: "1",
+      select: "user_id,revision,deals:payload->deals",
+    });
+    const res = await fetch(URLBASE + endpoint + "?" + params, {
+      headers: headers(),
+      cache: "no-store",
+      redirect: "error",
+      signal: AbortSignal.timeout(30000),
+    });
+    if (!res.ok) throw Error();
+    const [row] = await res.json();
+    if (!trigger.isConnected || session?.user.id !== owner) return;
+    if (!row || row.user_id !== owner || !Number.isSafeInteger(row.revision))
+      throw Error();
+    const entries = (row.deals || [])
+      .map((d) => d.sentQuote || d)
+      .filter(
+        (d) =>
+          d.lines?.length &&
+          d.sale > 0 &&
+          stage(d) >= 0 &&
+          (stage(d) < 2 || d.terms) &&
+          Number.isFinite(d.cost),
+      );
+    if (!entries.length)
+      return notify("Nenhum orçamento salvo na última revisão.");
+    edit(
+      "Simular orçamento da nuvem",
+      "<p>Revisão " +
+        row.revision +
+        " · somente leitura. Nenhum link será emitido.</p>" +
+        select(
+          "quoteIndex",
+          "Aluno e orçamento",
+          entries.map((d, j) => ({
+            id: String(j),
+            name:
+              d.student +
+              " · " +
+              d.name +
+              " · " +
+              money(d.sale) +
+              " · " +
+              date(d.time) +
+              (stage(d) >= 2 ? " · Já convertido" : ""),
+          })),
+        ),
+      (v) => {
+        if (session?.user.id !== owner) return false;
+        const d = entries[v.quoteIndex];
+        try {
+          const doc = { ...savedQuote(d), flexible: true };
+          localChoice(doc);
+        } catch (err) {
+          notify(err.message);
+        }
+        return false;
+      },
+      "Simular como responsável",
+    );
+  } catch {
+    notify(
+      "Não foi possível ler os orçamentos. Confira a sessão e a sincronização.",
+    );
+  } finally {
+    trigger.disabled = false;
+  }
+}
+
+function localChoice(doc) {
+  modal.close();
+  const frame = document.createElement("iframe");
+  frame.title = "Simulação";
+  frame.src = "./escolhas.html#local";
+  frame.className = "choiceFrame";
+  edit("Simulação local • sem envio", "", () => {}, "Fechar");
+  $("form").prepend(frame);
+  if (doc.flexible) previewReturn(frame, doc);
+  frame.onload = async () => {
+    const photos = {};
+    for (const id of new Set(
+      doc.lines.flatMap((l) => l.options.flatMap((o) => o.photos)),
+    )) {
+      try {
+        photos[id] = await productImage(await readPhoto(id), true);
+      } catch {}
+    }
+    frame.contentWindow.postMessage({ doc, photos }, location.origin);
+  };
+}
 function makeFamily(deal) {
   const l = list();
   if (!l && !deal) return;
@@ -150,7 +352,7 @@ function makeFamily(deal) {
       esc(deal.student) +
       " · " +
       money(deal.sale) +
-      "</p><p>Proposta fixa para aprovação. O pagamento será combinado manualmente.</p><details><summary>Revisar proposta</summary><p>" +
+      "</p><p>Confira os materiais antes de enviar. O pagamento será combinado manualmente.</p><details><summary>Revisar proposta</summary><p>" +
       esc(proposalText(deal)).replaceAll("\n", "<br>") +
       "</p></details>" +
       field("days", "Validade em dias", 7, "number", "required min=1 max=30")
@@ -167,6 +369,9 @@ function makeFamily(deal) {
   edit(
     choiceStages[0],
     formBody +
+      (window.milleboxTest.flexible
+        ? '<label><input type="checkbox" name="flexible" checked> Permitir alterar quantidades e retirar materiais</label>'
+        : "") +
       "<p>Confira se descrições e fotos podem ser compartilhadas. Qualquer pessoa com o link pode responder uma vez.</p>" +
       (!choicesOn()
         ? "<p>Simulação local, sem envio. Links reais exigem ambiente integrado.</p>"
@@ -199,25 +404,9 @@ function makeFamily(deal) {
         notify(e.message);
         return false;
       }
+      if (window.milleboxTest.flexible && v.flexible) doc.flexible = true;
       if (!choicesOn()) {
-        modal.close();
-        const frame = document.createElement("iframe");
-        frame.title = "Simulação";
-        frame.src = "./escolhas.html#local";
-        frame.className = "choiceFrame";
-        edit("Simulação local • sem envio", "", () => {}, "Fechar");
-        $("form").prepend(frame);
-        frame.onload = async () => {
-          const photos = {};
-          for (const id of new Set(
-            doc.lines.flatMap((l) => l.options.flatMap((o) => o.photos)),
-          )) {
-            try {
-              photos[id] = await productImage(await readPhoto(id), true);
-            } catch {}
-          }
-          frame.contentWindow.postMessage({ doc, photos }, location.origin);
-        };
+        localChoice(doc);
         return false;
       }
       if (
@@ -297,19 +486,53 @@ function choiceLines(r) {
     }),
   );
 }
+function matchesSent(original, d) {
+  return (
+    original.lines.length === d.lines.length &&
+    original.lines.every((l, i) => {
+      const x = d.lines[i],
+        o = x.options[0];
+      return (
+        x.options.length === 1 &&
+        o.vendor === l.id &&
+        o.name === l.name &&
+        x.qty === l.qty &&
+        o.cost * l.qty === l.cost
+      );
+    })
+  );
+}
 function convertChoice(r) {
   if (s.deals.some((d) => d.id === r.id)) return;
   if (failed || conflict || localStorage.getItem(key) !== raw) throw Error();
   const d = r.snapshot;
   if (d.dealId) {
     const original = find(s.deals, d.dealId);
+    if (original?.choiceId === r.id) return;
     if (
       !original ||
-      original.sale !== r.response.sale ||
-      original.cost !== r.response.cost
+      (d.flexible
+        ? original.sale !== d.sale ||
+          !r.response.picks ||
+          !matchesSent(original, d)
+        : original.sale !== r.response.sale ||
+          original.cost !== r.response.cost)
     )
       throw Error();
     if (stage(original) >= 2) return;
+    if (d.flexible) {
+      const lines = choiceLines(r);
+      if (!lines.length) throw Error();
+      original.sentQuote = structuredClone(original);
+      original.lines = lines.map((line) => ({
+        ...original.sentQuote.lines[Number(line.id)],
+        qty: line.qty,
+        cost: line.cost,
+      }));
+      original.sale = r.response.sale;
+      original.cost = r.response.cost;
+    }
+    if (d.flexible && original.actual !== undefined) delete original.actual;
     original.choice = r.response;
     original.choiceId = r.id;
     original.state = stages[2];
@@ -325,9 +548,22 @@ function convertChoice(r) {
     lines: choiceLines(r),
     cost: r.response.cost,
     sale: r.response.sale,
-    state: stages[3],
+    state: d.flexible ? stages[2] : stages[3],
     time: Date.now(),
     choice: r.response,
+    ...(d.flexible
+      ? {
+          sentQuote: {
+            student: d.person,
+            name: d.school,
+            list: d.list,
+            state: stages[0],
+            time: Date.parse(r.created_at),
+            sale: d.sale,
+            lines: choiceLines({ snapshot: d }),
+          },
+        }
+      : {}),
   });
   save("Pedido individual confirmado");
 }
@@ -340,7 +576,7 @@ async function familyOrders() {
       const d = r.snapshot,
         t = r.response;
       return `<article><strong>${esc(d.person)} · ${esc(d.school)} · ${esc(d.group)}</strong><p>${esc(r.id.slice(0, 8))} · ${choiceStages[r.status]} · ${date(r.accepted_at || r.created_at)} · ${r.revoked_at ? "Link revogado" : "Validade " + date(r.expires_at)}</p>
- <details><summary>Revisar materiais · ${money(t?.sale ?? d.sale)}</summary>${choiceLines(
+ ${approvalReport(r)}<details><summary>Revisar materiais · ${money(t?.sale ?? d.sale)}</summary>${choiceLines(
    r,
  )
    .map(
@@ -383,6 +619,25 @@ async function familyOrders() {
           box.pending)
       )
         return notify("Confira a autorização e a sincronização.");
+      if (
+        !revoke &&
+        r.status >= 5 &&
+        r.snapshot.dealId &&
+        r.snapshot.flexible
+      ) {
+        const target = find(s.deals, r.snapshot.dealId);
+        if (
+          !target ||
+          stage(target) >= 2 ||
+          !matchesSent(target, r.snapshot) ||
+          target.sale !== r.snapshot.sale
+        ) {
+          notify(
+            "O orçamento mudou. Confira o pedido e a sincronização antes de confirmar.",
+          );
+          return;
+        }
+      }
       b.disabled = true;
       try {
         if (revoke || r.status < 6)
