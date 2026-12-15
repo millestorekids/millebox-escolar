@@ -197,7 +197,7 @@
      (
        o,
        j,
-     ) => `<div class=option>${pics(o.photos)}<label>${esc(o.name)}<br><strong>${money(o.sale)}</strong> · ${j ? "+" + money(o.sale - l.options[0].sale) : "Menor preço · referência"}
+     ) => `<div class=option>${pics(o.photos)}<label>${esc(o.name)}<br><strong>${money(o.sale)}</strong> · ${j ? (o.sale > l.options[0].sale ? "+" : "") + money(o.sale - l.options[0].sale) : "Incluída no orçamento"}
  <input data-i="${i}" data-j="${j}" ${l.qty === 1 ? 'type=radio name="line' + i + '" ' + (!j ? "checked" : "") : "type=number inputmode=numeric min=0 step=1 max=" + l.qty + " value=" + picks[i][j]}></label></div>`,
    )
    .join("")}<strong id="qty${i}"></strong></article>`,

@@ -49,7 +49,12 @@ function choiceSnapshot(l, customer) {
         };
       })
       .filter(Boolean)
-      .sort((x, y) => x.cost - y.cost);
+      .sort((x, y) =>
+        Number(y.id === i.primaryVariant) - Number(x.id === i.primaryVariant) ||
+        x.cost - y.cost,
+      );
+    if (i.primaryVariant && options[0]?.id !== i.primaryVariant)
+      throw Error("Revise a variação principal de " + i.name + ".");
     if (!options.length) throw Error("Faltam opções disponíveis.");
     return { id: i.id, name: i.name, qty: i.qty, options };
   });

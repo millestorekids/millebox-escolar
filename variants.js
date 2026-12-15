@@ -28,10 +28,11 @@ function usableVariants(i) {
 function variantStore(v) {
   return v.request ? "portal_" + v.request : v.supplier || unassigned.id;
 }
-function variantItem(i) {
+function variantItem(i, respectPrimary = false) {
   if (!variants(i).length) return i;
   const x = { ...i, prices: {}, entries: {}, winner: undefined, options: {} };
   for (const v of usableVariants(i)) {
+    if (respectPrimary && i.primaryVariant && i.primaryVariant !== v.id) continue;
     const id = variantStore(v);
     if (!x.options[id] || x.options[id].cost > v.cost) {
       x.options[id] = v;
@@ -41,15 +42,22 @@ function variantItem(i) {
   return x;
 }
 function openVariants(i) {
+  const available = usableVariants(i);
+  const primary = find(available, i.primaryVariant);
+  const status = i.primaryVariant
+    ? (primary ? "Principal no orçamento · " + esc(labelOption(primary)) + " · " + money(primary.cost)
+        : "Principal indisponível. Escolha outra opção para concluir o orçamento.") +
+      button("Voltar ao menor preço", "autoV:" + i.id, "soft")
+    : "Seleção automática pelo menor preço.";
   const cards = variants(i)
     .map(
       (v) =>
-        `<article><strong>${esc(labelOption(v))} · ${money(v.cost)}</strong><p>${esc(find(s.suppliers, v.supplier)?.name)} · ${esc(v.date)} · ${!v.active ? "Inativa" : !v.available ? "Sem estoque" : !v.compatible ? "Revisar compatibilidade" : !usableVariants(i).includes(v) ? "Revisar especificações, vínculo ou validade" : "Disponível"}</p><div class=bar>${button("Editar", "variant:" + i.id + ":" + v.id)}${button("Duplicar", "cloneV:" + i.id + ":" + v.id, "soft")}${button("Fotos (" + (v.photos || []).length + ")", "photos:" + i.id + ":" + v.id, "soft")}${button(v.active ? "Desativar" : "Ativar", "toggleV:" + i.id + ":" + v.id, "soft")}</div></article>`,
+        `<article><strong>${esc(labelOption(v))} · ${money(v.cost)}</strong><p>${esc(find(s.suppliers, v.supplier)?.name)} · ${esc(v.date)} · ${!v.active ? "Inativa" : !v.available ? "Sem estoque" : !v.compatible ? "Revisar compatibilidade" : !available.includes(v) ? "Revisar especificações, vínculo ou validade" : "Disponível"}</p><div class=bar>${v === primary ? "<strong>Principal</strong>" : available.includes(v) ? button("Usar no orçamento", "primaryV:" + i.id + ":" + v.id) : ""}${button("Editar", "variant:" + i.id + ":" + v.id)}${button("Duplicar", "cloneV:" + i.id + ":" + v.id, "soft")}${button("Fotos (" + (v.photos || []).length + ")", "photos:" + i.id + ":" + v.id, "soft")}${button(v.active ? "Desativar" : "Ativar", "toggleV:" + i.id + ":" + v.id, "soft")}</div></article>`,
     )
     .join("");
   edit(
     "Opções • " + esc(i.name),
-    `<p>Com variações, apenas opções ativas, disponíveis e compatíveis entram no mapa. Confira as exigências da escola.</p><div class=bar>${button("＋ Variação", "variant:" + i.id)}${button("Fotos do item (" + (i.photos || []).length + ")", "photos:" + i.id, "soft")}</div>${cards}`,
+    `<div class=pick>${status}</div><p>Com variações, apenas opções ativas, disponíveis e compatíveis entram no mapa. Confira as exigências da escola.</p><div class=bar>${button("＋ Variação", "variant:" + i.id)}${button("Fotos do item (" + (i.photos || []).length + ")", "photos:" + i.id, "soft")}</div>${cards}`,
     () => {},
     "Concluir",
   );
