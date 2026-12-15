@@ -48,7 +48,7 @@
           if (!terms.every((t) => norm(k.title + " " + info(k)).includes(t)))
             return "";
           const price = k.items.reduce(
-            (a, x) => a + x.qty * Math.min(...x.options.map((v) => v.price)),
+            (a, x) => a + x.qty * x.options[0].price,
             0,
           );
           return (
@@ -60,7 +60,7 @@
             safe([k.year, k.grade, k.group].join(" · ")) +
             "</p><p>" +
             k.items.length +
-            " materiais · Kit a partir de <b>" +
+            " materiais · Kit sugerido por <b>" +
             money(price) +
             '</b></p><button data-kit="' +
             i +

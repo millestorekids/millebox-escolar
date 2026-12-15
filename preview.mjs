@@ -102,6 +102,8 @@ mkdirSync("dist", { recursive: true });
 for (const file of assets) copyFileSync(file, "dist/" + file);
 if (!production && !client.syncEnabled && process.env.VERCEL_GIT_COMMIT_REF === "feature/variacao-principal")
   copyFileSync("tests/cadernos.json", "dist/cadernos.json");
+if (!production && !client.syncEnabled && process.env.VERCEL_GIT_COMMIT_REF === "feature/v32-loja")
+  copyFileSync("tests/smart.json", "dist/kit-teste.json");
 writeFileSync("dist/config.js", config);
 writeFileSync("dist/index.html", html);
 writeFileSync(

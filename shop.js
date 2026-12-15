@@ -152,6 +152,8 @@ function publishKit() {
   if (!l) return;
   const rows = l.items.map((i) => {
     const variantsHere = usableVariants(i);
+    if (i.primaryVariant && !find(variantsHere, i.primaryVariant)) return [];
+    variantsHere.sort((a,b) => Number(b.id === i.primaryVariant) - Number(a.id === i.primaryVariant) || a.cost - b.cost);
     if (variants(i).length)
       return variantsHere.map((v) => {
         const id = variantStore(v);
