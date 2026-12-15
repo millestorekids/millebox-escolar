@@ -25,6 +25,8 @@ await db.exec(
   "create schema storage;create table storage.buckets(id text,name text,public boolean,file_size_limit int,allowed_mime_types text[]);create table storage.objects(bucket_id text,name text);alter table storage.objects enable row level security;grant usage on schema storage to authenticated;grant select, insert on storage.objects to authenticated;",
 );
 await db.exec(fs.readFileSync("migrations/005_choices.sql", "utf8"));
+const pilotSQL=fs.readFileSync("migrations/009_homologacao.sql","utf8");
+for(let i=0;i<2;i++)assert.equal((await db.exec(pilotSQL)).at(-1).rows[0].estado_009_homologacao,"INSTALADA");
 await db.exec(fs.readFileSync("migrations/009_interactive.sql", "utf8"));
 await db.exec(`insert into millebox_portal.managers values ('${a}');`);
 const setUser = async (user) =>
@@ -271,12 +273,14 @@ if (process.argv.includes("--bridge")) {
       const isAdmin = [
         "mb_admin_requests",
         "mb_manage_lists",
-        "mb_choices_admin",
+        "mb_choices_admin","mb_pilot009_admin",
       ].includes(op);
       await setUser(isAdmin ? a : null);
       console.log(
         JSON.stringify({
           data: await {
+            mb_pilot009_admin:v=>one("select public.mb_pilot009_admin($1,$2) as answer",[v.op,JSON.stringify(v.payload)]),
+            mb_pilot009:v=>one("select public.mb_pilot009($1,$2,$3) as answer",[v.secret,v.op,JSON.stringify(v.payload)]),
             mb_choices_admin: (v) =>
               one("select public.mb_choices_admin($1,$2) as answer", [
                 v.op,

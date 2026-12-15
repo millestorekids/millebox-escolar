@@ -2,7 +2,10 @@
   const $ = (id) => document.getElementById(id),
     root = $("estimate"),
     status = $("feedback"),
-    secret = location.hash.slice(1),
+    pilot =
+      window.milleboxTest?.quotePreview &&
+      location.hash.startsWith("#teste009-"),
+    secret = location.hash.slice(pilot ? 10 : 1),
     cfg = window.milleboxTest;
   const esc = (x) =>
     String(x ?? "")
@@ -53,15 +56,19 @@
   async function rpc(op, payload = {}) {
     if (local)
       return op === "photo" ? { photo: photos[payload.id] } : simulate();
-    const r = await fetch(cfg.url + "/rest/v1/rpc/mb_choices", {
-      method: "POST",
-      headers: { apikey: cfg.key, "Content-Type": "application/json" },
-      body: JSON.stringify({ secret, op, payload }),
-      cache: "no-store",
-      redirect: "error",
-      referrerPolicy: "no-referrer",
-      signal: AbortSignal.timeout(30000),
-    });
+    const r = await fetch(
+      cfg.url +
+        (pilot ? "/rest/v1/rpc/mb_pilot009" : "/rest/v1/rpc/mb_choices"),
+      {
+        method: "POST",
+        headers: { apikey: cfg.key, "Content-Type": "application/json" },
+        body: JSON.stringify({ secret, op, payload }),
+        cache: "no-store",
+        redirect: "error",
+        referrerPolicy: "no-referrer",
+        signal: AbortSignal.timeout(30000),
+      },
+    );
     if (!r.ok) throw Error();
     const result = await r.json();
     if (result.error) throw Error();
@@ -98,7 +105,9 @@
     confirmed = true;
     root.replaceChildren();
     status.textContent =
-      "Escolhas recebidas • " +
+      (pilot
+        ? "Escolhas recebidas em homologação • "
+        : "Escolhas recebidas • ") +
       money(r.sale) +
       ". A equipe vai revisar a disponibilidade. Nenhum pagamento ou compra foi efetuado.";
   }
@@ -348,7 +357,8 @@
     return;
   }
   try {
-    if (!cfg?.choicesEnabled || !/^[a-f0-9]{64}$/.test(secret)) throw Error();
+    if ((!pilot && !cfg?.choicesEnabled) || !/^[a-f0-9]{64}$/.test(secret))
+      throw Error();
     doc = await rpc("open");
     if (doc.accepted) return done(doc);
     show();

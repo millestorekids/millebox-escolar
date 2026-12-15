@@ -242,7 +242,95 @@ function previewReturn(frame, doc) {
     { signal: ctrl.signal },
   );
 }
-async function cloudBudget(trigger) {
+async function pilot009(op, payload = {}) {
+  if (!aiOnly || !session || !window.milleboxTest.quotePreview) throw Error();
+  return req("/rest/v1/rpc/mb_pilot009_admin", {
+    method: "POST",
+    body: JSON.stringify({ op, payload }),
+  });
+}
+async function pilotReturns() {
+  try {
+    const owner = session.user.id,
+      rows = await pilot009("list");
+    if (owner !== session?.user.id) return;
+    edit(
+      "Retornos de teste",
+      "<p>Homologação · nenhum pedido será criado.</p>" +
+        (rows
+          .map(
+            (r, i) =>
+              "<section><h3>" +
+              esc(r.id.slice(0, 8)) +
+              " · " +
+              money(r.snapshot.sale) +
+              "</h3><p>" +
+              date(r.created_at) +
+              " · " +
+              (r.accepted_at
+                ? "Aprovado"
+                : Date.parse(r.expires_at) < Date.now()
+                  ? "Expirado"
+                  : r.opened_at
+                    ? "Aberto"
+                    : "Aguardando abertura") +
+              "</p>" +
+              approvalReport(r) +
+              '<button type="button" class="danger" data-remove-test="' +
+              i +
+              '">Excluir teste</button></section>',
+          )
+          .join("") || "Nenhum teste."),
+      () => {},
+      "Fechar",
+    );
+    for (const b of $("form").querySelectorAll("[data-remove-test]"))
+      b.onclick = async () => {
+        if (!confirm("Excluir somente esta cópia de teste e invalidar o link?"))
+          return;
+        try {
+          await pilot009("remove", { id: rows[b.dataset.removeTest].id });
+          await pilotReturns();
+        } catch {
+          notify("Confira a conexão e reabra os retornos.");
+        }
+      };
+  } catch {
+    notify("Confira a migração 009 de homologação, a sessão e a conexão.");
+  }
+}
+async function issuePilot(doc, owner) {
+  const { secret, fingerprint } = await makeToken();
+  if (owner !== session?.user.id) return;
+  for (const field of ["dealId", "list", "person", "client"]) delete doc[field];
+  doc.school = "Teste 009 · sem compra nem cobrança";
+  doc.group = "Homologação interna. Use somente observações fictícias.";
+  const issued = await pilot009("issue", { doc, hash: fingerprint });
+  if (owner !== session?.user.id) return;
+  const link = new URL("./escolhas.html", location.href);
+  link.hash = "teste009-" + secret;
+  edit(
+    "Link real de teste",
+    "<p>Teste " +
+      esc(issued.id.slice(0, 8)) +
+      " · " +
+      money(doc.sale) +
+      ' · válido por 24 horas. Copie agora e abra apenas no seu celular.</p><input id="pilotUrl" readonly value="' +
+      esc(link.href) +
+      '"><button type="button" id="copyPilot">Copiar link</button><p>Depois de aprovar, abra Retornos de teste.</p>',
+    () => {},
+    "Fechar",
+  );
+  $("copyPilot").onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(link.href);
+      $("copyPilot").textContent = "Copiado";
+    } catch {
+      $("pilotUrl").select();
+    }
+  };
+}
+async function cloudBudget(trigger, issue = false) {
   if (!aiOnly || !session || !window.milleboxTest.quotePreview) return;
   const owner = session.user.id;
   trigger.disabled = true;
@@ -279,10 +367,12 @@ async function cloudBudget(trigger) {
     if (!entries.length)
       return notify("Nenhum orçamento salvo na última revisão.");
     edit(
-      "Simular orçamento da nuvem",
+      issue ? "Gerar link de teste" : "Simular orçamento da nuvem",
       "<p>Revisão " +
         row.revision +
-        " · somente leitura. Nenhum link será emitido.</p>" +
+        (issue
+          ? " · cópia isolada por 24 horas. Revise as descrições antes de compartilhar.</p>"
+          : " · somente leitura. Nenhum link será emitido.</p>") +
         select(
           "quoteIndex",
           "Aluno e orçamento",
@@ -299,18 +389,28 @@ async function cloudBudget(trigger) {
               (stage(d) >= 2 ? " · Já convertido" : ""),
           })),
         ),
-      (v) => {
+      async (v) => {
         if (session?.user.id !== owner) return false;
         const d = entries[v.quoteIndex];
         try {
           const doc = { ...savedQuote(d), flexible: true };
-          localChoice(doc);
+          if (issue) {
+            if (
+              !confirm(
+                "Gerar uma cópia real de teste por " +
+                  money(doc.sale) +
+                  "? Não cria pedido.",
+              )
+            )
+              return false;
+            await issuePilot(doc, owner);
+          } else localChoice(doc);
         } catch (err) {
           notify(err.message);
         }
         return false;
       },
-      "Simular como responsável",
+      issue ? "Emitir link de teste" : "Simular como responsável",
     );
   } catch {
     notify(

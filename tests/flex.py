@@ -42,3 +42,39 @@ with sync_playwright() as w:
   assert p.evaluate('!s.deals.length && !JSON.stringify(localStorage).includes("Teste privado")')
  assert calls==['GET','GET']
  print('OK simulação privada, restauração, vazio, valores e conferência')
+ import subprocess,json
+ with subprocess.Popen(["node","tests/portal.mjs","--bridge"],stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True) as sql:
+  assert sql.stdout.readline().strip()=="SQL OK"
+  def bridge(r):
+   op=r.request.url.split('/')[-1]
+   assert op in ['mb_pilot009_admin','mb_pilot009']
+   sql.stdin.write(json.dumps(dict(op=op,body=r.request.post_data_json))+'\n')
+   sql.stdin.flush()
+   result=json.loads(sql.stdout.readline())
+   assert 'data' in result,result
+   r.fulfill(json=result['data'])
+  p.route('**/rpc/*',bridge)
+  p.click('[data-act=pilotIssue]')
+  p.click('#form footer button:last-child')
+  link=p.input_value('#pilotUrl')
+  mobile=b.new_page(service_workers='block',viewport={'width':390,'height':844})
+  mobile.route("**/*",lambda r:r.fulfill(path=Path('dist')/Path(urlsplit(r.request.url).path).name))
+  mobile.route('**/rpc/*',bridge)
+  mobile.goto(link)
+  mobile.wait_for_selector('#approve:enabled',timeout=6000)
+  mobile.locator('[data-remove]').first.click()
+  mobile.locator('.stepper button').last.click()
+  mobile.click('#approve')
+  mobile.locator('#feedback').filter(has_text='325,00').wait_for(timeout=5000)
+  mobile.reload()
+  mobile.locator('#feedback').filter(has_text='325,00').wait_for(timeout=5000)
+  p.keyboard.press('Escape')
+  p.click('[data-act=pilotReturns]')
+  p.wait_for_selector('.changeLine.drop')
+  assert '325,00' in p.inner_text('#form') and 'Exemplo' not in p.inner_text('#form')
+  p.click('[data-remove-test]')
+  p.locator('#form').filter(has_text="Nenhum teste").wait_for()
+  mobile.reload()
+  mobile.locator('#feedback').filter(has_text='indisponível').wait_for(timeout=5000)
+  sql.stdin.close()
+  print('OK emissão isolada, outra sessão, aprovação única, conferência e limpeza')

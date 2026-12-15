@@ -871,7 +871,7 @@ function deals() {
   const a = s.deals.filter((d) => (page === 6 ? stage(d) < 2 : stage(d) >= 2));
   return (
     (page === 6 && aiOnly && window.milleboxTest.quotePreview
-      ? button("Simular orçamento da nuvem", "flexPreview")
+      ? button("Simular orçamento da nuvem", "flexPreview")+button("Gerar link de teste","pilotIssue")+button("Retornos de teste","pilotReturns","soft")
       : "") +
     (page === 6 &&
     aiOnly &&

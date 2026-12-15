@@ -7,6 +7,8 @@ document.addEventListener("click", async (e) => {
   const row = b.closest("[data-item]");
   try {
     switch (op) {
+      case "pilotReturns":return await pilotReturns();
+      case "pilotIssue":return await cloudBudget(b,true);
       case "flexPreview":
         return await cloudBudget(b);
       case "cloudMap":
