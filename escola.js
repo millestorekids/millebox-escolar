@@ -6,7 +6,15 @@
     review = document.querySelector("#review"),
     send = document.querySelector("#send");
   const local = !cfg.syncEnabled && !cfg.schoolPilot;
+  // Dois convites abertos na mesma aba diferem apenas pelo fragmento.
+  window.addEventListener("hashchange", () => {
+    if (location.hash.slice(1) === secret) return;
+    form.hidden = true;
+    form.reset();
+    location.reload();
+  });
   async function submit(doc = null) {
+    if (location.hash.slice(1) !== secret) return;
     if (!/^[a-f0-9]{64}$/.test(secret)) return;
     if (local) {
       const digest = await crypto.subtle.digest(
@@ -65,11 +73,10 @@
     e.preventDefault();
     const v = Object.fromEntries(new FormData(form));
     const rows = v.materials
-      .trim()
       .split(/\r?\n/)
-      .map((t) => t.trim())
-      .filter(Boolean);
-    const items = rows.map((t) => {
+      .map((text, index) => ({ text: text.trim(), line: index + 1 }))
+      .filter((row) => row.text);
+    const items = rows.map(({ text: t }) => {
       const m = t.match(/^([1-9]\d{0,3})\s+(?:[x×]\s+)?(.+)$/i);
       return m && { qty: Number(m[1]), name: m[2].trim() };
     });
@@ -78,7 +85,7 @@
       review.textContent =
         bad >= 0
           ? "Confira a linha " +
-            (bad + 1) +
+            rows[bad].line +
             ". Use quantidade e descrição de até 240 caracteres."
           : "Confira a série e informe de 1 a 500 materiais.";
       return;
