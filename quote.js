@@ -62,6 +62,7 @@ function card(i) {
  ${button("Salvar e avançar →", "advance", "wide")}
  <div class=pair>${button("Não encontrado", "missing", "soft")}${button("Pular item", "skip", "soft")}</div>
  ${single ? `<div class=pair>${button("← Anterior", "prev", "soft")}${button("Próximo →", "next", "soft")}</div>` : ""}
+ ${i.primaryVariant ? '<p class="primarySummary pick">' + primarySummary(i) + "</p>" : ""}
  ${button("Fotos e variações (" + variants(i).length + ")", "options:" + i.id, "soft")}
  <details><summary>Validade desta oferta</summary>${field("valid", "Válida até", d.valid, "date")}</details></section>`;
 }
@@ -103,6 +104,8 @@ function record(i, k, value) {
   save();
   const root = document.querySelector('[data-item="' + i.id + '"]');
   root.querySelector(".sum").textContent = lineTotal(i);
+  const summary = root.querySelector(".primarySummary");
+  if (summary) summary.innerHTML = primarySummary(i);
   root.querySelector("select").value =
     i.prices[id] === null
       ? "Indisponível"
