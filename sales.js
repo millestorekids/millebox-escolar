@@ -89,14 +89,13 @@ function offers(i, ps = comparisonStores()) {
     )
     .sort((a, b) => i.prices[a.id] - i.prices[b.id]);
 }
-function plan(ps, manual = false) {
+function plan(ps, manual = false, items = list().items) {
   const groups = new Map(),
-    lines = [],
-    l = list();
+    lines = [];
   let products = 0,
     extra = 0,
     missing = 0;
-  for (const [j, original] of l.items.entries()) {
+  for (const [j, original] of items.entries()) {
     const i = variantItem(original);
     const a = offers(i, ps).sort(
         (x, y) =>
@@ -149,10 +148,11 @@ function plan(ps, manual = false) {
     groups,
   };
 }
-function scenarios() {
+function scenarios(items = list().items) {
+  const evaluate = (stores, manual) => plan(stores, manual, items);
   const ps = comparisonStores(),
-    single = ps.map((p) => plan([p])),
-    split = plan(ps);
+    single = ps.map((p) => evaluate([p])),
+    split = evaluate(ps);
   let best = null;
   function consider(a) {
     if (a.valid && (!best || a.total < best.total)) best = a;
@@ -161,12 +161,18 @@ function scenarios() {
   consider(split);
   if (ps.length <= 8) {
     for (let mask = 1; mask < 2 ** ps.length - 1; mask++)
-      consider(plan(ps.filter((_, j) => mask & (1 << j))));
+      consider(evaluate(ps.filter((_, j) => mask & (1 << j))));
   }
-  const recommended = list().items.some((i) => variants(i).length)
+  const recommended = items.some((i) => variants(i).length)
     ? split
     : best || split;
-  return { single, split, best, recommended, selected: plan(ps, recommended) };
+  return {
+    single,
+    split,
+    best,
+    recommended,
+    selected: evaluate(ps, recommended),
+  };
 }
 function comparisonCost(a) {
   return a.valid ? money(a.total) : "Inviável ou incompleta";
@@ -240,8 +246,8 @@ const costs = {
   discount: "Desconto ao cliente",
   other: "Outros custos",
 };
-function calc() {
-  const a = scenarios().selected,
+function calc(items) {
+  const a = scenarios(items).selected,
     f = list().finance;
   const cost =
     a.total +
@@ -267,7 +273,7 @@ function summary() {
         })
       : "—") +
     "</p>" +
-    `${a.valid ? "" : "<b>Prévia parcial • confira o mapa comparativo</b>"}
+    `${a.valid ? "" : "<b>Prévia parcial</b>" + budgetIssues(a) + a.lines.map((line, j) => (line ? "" : "<p>Sem oferta válida • " + (j + 1) + " · " + esc(list().items[j].name) + "</p>")).join("")}
  ${[
    ["Produtos líquidos", a.products],
    ["Logística das lojas", a.extra],
@@ -302,14 +308,154 @@ function finance() {
             summary() +
             "</div>" +
             button("Mapa comparativo", "go:11", "soft") +
-            button("Criar orçamento", "budget"),
+            button("Criar orçamento", "budget") +
+            button("Orçamento parcial", "partial", "soft"),
         )
       : empty("Criar lista", 1))
   );
 }
+function omittedText(d) {
+  if (!d.omitted?.length) return "";
+  return [
+    "Orçamento parcial • fora do total",
+    ...d.omitted.map((i) => i.qty + " × " + i.name + " — " + i.reason),
+  ].join("\n");
+}
+function budgetIssues(a) {
+  const problems = [];
+  for (const [p, g] of a.groups) {
+    if (g.short)
+      problems.push(p.name + " • mínimo de " + money(cents(p.minimum)));
+    if (g.blocked) problems.push(p.name + " • sem entrega ou retirada");
+  }
+  return problems.map((t) => "<p>" + esc(t) + "</p>").join("");
+}
+function partialBudget(lead) {
+  const l = list();
+  if (!l?.items.length) return notify("Adicione materiais à lista.");
+  const token = box.token;
+  const original = calc().a;
+  const rows = l.items.map((item, j) => {
+    const missing = !original.lines[j];
+    const reasons = missing ? ["Sem oferta válida"] : ["Incluir"];
+    reasons.push("Fora deste orçamento", "Responsável fornecerá");
+    return select(
+      "include" + j,
+      j + 1 + " · " + esc(item.qty) + " × " + esc(item.name),
+      choices(reasons),
+      reasons[0],
+      "data-part",
+    );
+  });
+  function preview() {
+    const items = [],
+      omitted = [];
+    l.items.forEach(({ qty, name }, j) => {
+      const reason = $("form").elements["include" + j].value;
+      if (reason === "Incluir") items.push(l.items[j]);
+      else omitted.push({ name, qty, reason });
+    });
+    const { a, cost, sale } = calc(items);
+    const valid = omitted.length && a.valid && sale > 0;
+    $("partialTotal").innerHTML =
+      "<b>" +
+      items.length +
+      " de " +
+      l.items.length +
+      " itens · " +
+      money(sale) +
+      "</b><br>Custo " +
+      money(cost) +
+      " · Fora do total " +
+      omitted.length +
+      budgetIssues(a) +
+      (!items.length
+        ? "<p>Inclua pelo menos um material.</p>"
+        : !omitted.length
+          ? "<p>Escolha um material para deixar fora ou use o orçamento completo.</p>"
+          : sale <= 0
+            ? "<p>Revise os descontos no Financeiro.</p>"
+            : "");
+    return valid ? { lines: a.lines, cost, sale, omitted } : null;
+  }
+  const missing = l.items.flatMap((i, j) => (original.lines[j] ? [] : [j]));
+  edit(
+    "Orçamento parcial",
+    "<p>Somente os itens incluídos entram no pedido. A lista original fica intacta. Custos fixos e descontos da lista continuam valendo.</p>" +
+      '<div id="partialTotal" role="status"></div>' +
+      (missing.length
+        ? "<h3>Sem oferta válida</h3>" + missing.map((j) => rows[j]).join("")
+        : "") +
+      "<details><summary>Revisar itens com preço (" +
+      (rows.length - missing.length) +
+      ")</summary>" +
+      rows.filter((_, j) => original.lines[j]).join("") +
+      "</details>" +
+      (lead
+        ? "<p>" + esc(lead.contact.name) + "</p>"
+        : (s.clients.length
+            ? select("client", "Cliente", s.clients)
+            : "<p>Cadastre um cliente em Clientes antes de salvar.</p>") +
+          field("student", "Aluno", "", "text", "required maxlength=120")),
+    async (v) => {
+      if (
+        list() !== l ||
+        token !== box.token ||
+        (lead &&
+          (!session || find(leads, lead.id) !== lead || lead.status >= 5))
+      ) {
+        notify("A lista mudou. Reabra o orçamento.");
+        return false;
+      }
+      const result = preview();
+      if (!result) return false;
+      let client = lead
+        ? s.clients.find((c) => c.leadId === lead.id)
+        : find(s.clients, v.client);
+      if (!lead && (!client || !v.student.trim())) {
+        notify("Confira o cliente e o aluno.");
+        return false;
+      }
+      if (
+        !confirm(
+          "Criar orçamento parcial de " +
+            money(result.sale) +
+            "?\n" +
+            omittedText(result),
+        )
+      )
+        return false;
+      if (!client) {
+        client = { id: uid(), leadId: lead.id, name: lead.contact.name };
+        s.clients.push(client);
+      }
+      s.deals.unshift({
+        ...result,
+        id: uid(),
+        client: client.id,
+        student: lead ? lead.contact.name : v.student.trim(),
+        ...(lead ? { leadId: lead.id } : {}),
+        name: l.name,
+        list: l.id,
+        state: stages[0],
+        time: Date.now(),
+      });
+      save("Orçamento parcial criado");
+      if (lead && !failed) await setLead(lead, 4);
+      if (!lead) page = 6;
+    },
+    "Criar orçamento parcial",
+  );
+  $("form")
+    .querySelectorAll("[data-part]")
+    .forEach((el) => (el.onchange = preview));
+  preview();
+}
+
 function budget() {
   if (!list()) return go(1);
   const { a, sale, cost } = calc();
+  if (a.missing) return partialBudget();
   if (!a.valid || sale < 0)
     return notify("Confira preços, descontos e mínimos no comparativo.");
   if (!s.clients.length) return notify("Cadastre um cliente primeiro.");
@@ -341,6 +487,7 @@ function deals() {
       ? list()
         ? picker() +
           button("Novo orçamento", "budget") +
+          button("Orçamento parcial", "partial", "soft") +
           button("Simular margem", "smart", "soft") +
           button("Personalizar para família", "personal", "soft") +
           button("Escolhas das famílias", "returns", "soft")
@@ -353,7 +500,7 @@ function deals() {
         panel(
           esc(d.student) + " · " + money(d.sale),
           `${esc(find(s.clients, d.client)?.name)} · ${esc(d.name)} · ${date(d.time)}
- <p>${esc(d.state)}</p>${stage(d) >= 0 && stage(d) < 7 ? button("WhatsApp", "message:deal:"+d.id, "soft") : ""}${smartDetails(d)}${page === 7 ? receiptButton(d) + deliveryCard(d) : ""}<details><summary>Materiais</summary>${d.lines.map((i) => `<div>${esc(i.store)} · ${esc(i.qty)} × ${esc(i.name)}</div>`).join("")}</details>${button("Atualizar status", "stage:" + d.id)}`,
+ <p>${esc(d.state)}</p>${d.omitted?.length ? "<p>" + esc(omittedText(d)).replaceAll("\n", "<br>") + "</p>" : ""}${stage(d) >= 0 && stage(d) < 7 ? button("WhatsApp", "message:deal:" + d.id, "soft") : ""}${smartDetails(d)}${page === 7 ? receiptButton(d) + deliveryCard(d) : ""}<details><summary>Materiais</summary>${d.lines.map((i) => `<div>${esc(i.store)} · ${esc(i.qty)} × ${esc(i.name)}</div>`).join("")}</details>${button("Atualizar status", "stage:" + d.id)}`,
         ),
       )
       .join("") +

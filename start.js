@@ -158,6 +158,8 @@ document.addEventListener("click", async (e) => {
         return smartBudget();
       case "proposal":
         return proposal(find(s.deals, k));
+      case "partial":
+        return partialBudget();
       case "budget":
         return budget();
       case "receipt":

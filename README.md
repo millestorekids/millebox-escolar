@@ -92,3 +92,9 @@ Sem SQL, dependências novas, credenciais, alterações no backup ou variáveis 
 ## Hotfix de sincronização • em homologação
 
 Consulte o [diagnóstico, recuperação dos 41%, testes e rollback](docs/HOTFIX-SYNC.md). Antes de qualquer restauração, baixe os JSONs de cada dispositivo. Use o [comparador offline](docs/conferir-cotacao.html) e a [auditoria SQL somente leitura](docs/auditoria-sync.sql). A migração 006 é opcional para contas distintas. Não é necessária para o mesmo login.
+
+## Orçamento parcial
+
+Em Orçamentos ou Financeiro, abra **Orçamento parcial**. Itens sem oferta válida ficam fora do total. Em **Revisar itens com preço**, retire outros itens ou indique que o responsável fornecerá o material. Confira mínimos, custos fixos e descontos antes de confirmar. A lista permanece intacta. Somente as linhas incluídas entram em compras e separação. O resumo da família e a mensagem sugerida indicam as exclusões. Para solicitações do Portal dos Pais, use o botão parcial na própria solicitação para vincular o link tradicional. O editor de escolhas personalizadas continua independente.
+
+Execute `node preview.mjs` e `python tests/partial.py` com Chromium e Playwright. Para testar uma cópia privada no Preview sem sincronização, use Configurações em uma sessão limpa. Não restaure em produção. Nenhuma migração. Para reverter, retorne ao deployment anterior e preserve os registros. O cliente antigo ignora o campo opcional omitted, portanto suspenda o reenvio de parciais durante o rollback.

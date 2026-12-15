@@ -60,7 +60,7 @@ function parentScreen() {
  ${r.duplicate ? "<p>Possível lista repetida. Confira a escola, a série e o arquivo antes de interpretar.</p>" : ""}
  ${act("Abrir arquivo", "file")}${act("Alterar etapa", "status")}
  ${r.status <= 2 ? act("Interpretar com Gemini", "ai", "") + act("Revisar materiais", "review") + act("Reaproveitar lista", "reuse") : ""}
- ${l && r.status >= 3 && r.status < 8 ? act("Histórico de preços", "history") + act("Cotar", "quote", "") + act("Gerar orçamento", "budget") : ""}
+ ${l && r.status >= 3 && r.status < 8 ? act("Histórico de preços", "history") + act("Cotar", "quote", "") + act("Gerar orçamento", "budget") + (r.status < 5 ? act("Orçamento parcial", "partial") : "") : ""}
  ${deal ? `<p>Orçamento · ${money(deal.sale)}</p>${[4, 5].includes(r.status) ? act("Preparar WhatsApp", "share", "") : ""}` : ""}`,
        );
      })
@@ -285,6 +285,8 @@ async function family(action, id) {
     save();
     if (action === "history") return historyReview();
     if (action === "quote") return go(2);
+    if (action === "partial" && r.status >= 3 && r.status < 5)
+      return partialBudget(r);
     if (action === "budget") {
       if (r.status >= 5)
         return notify("Reabra a cotação para criar uma nova versão.");
@@ -332,7 +334,14 @@ async function family(action, id) {
         fingerprint,
         proposal: {
           total: deal.sale,
-          lines: deal.lines.map(({ name, qty }) => ({ name, qty })),
+          lines: deal.lines
+            .map(({ name, qty }) => ({ name, qty }))
+            .concat(
+              (deal.omitted || []).map(({ name, qty, reason }) => ({
+                qty,
+                name: "FORA DO TOTAL • " + reason + " • " + name,
+              })),
+            ),
         },
       });
       const text =
