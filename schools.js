@@ -2,7 +2,9 @@
 async function schoolAdmin(op, sid, params = {}) {
   const owner = session?.user.id;
   if (!owner) throw Error();
-  if (!aiOnly) {
+  const pilot = window.milleboxTest.schoolPilot;
+  if (!aiOnly || pilot) {
+    if (pilot) sid = "pilot31_" + sid;
     if (!window.milleboxTest.schoolsEnabled) throw Error();
     const data = await req("/rest/v1/rpc/mb_school_admin", {
       method: "POST",
@@ -49,7 +51,9 @@ async function schoolPanel(sid) {
     "<h3>" +
       esc(school.name) +
       "</h3>" +
-      (aiOnly
+      (window.milleboxTest.schoolPilot
+        ? "<p>Homologação integrada • convites reais no Supabase. A importação fica neste navegador. Use somente dados de teste.</p>"
+        : aiOnly
         ? "<p>Homologação local • abra o link em outra aba deste navegador. Use dados de teste. Não envie a terceiros.</p>"
         : "<p>Compartilhe apenas com a escola. Quem tiver o link poderá enviar uma lista.</p>") +
       '<p>Um envio por convite • válido por 7 dias</p><button type="button" id="schoolCreate">Gerar convite</button><div id="schoolLink"></div>' +

@@ -5,7 +5,7 @@
     status = document.querySelector("#status"),
     review = document.querySelector("#review"),
     send = document.querySelector("#send");
-  const local = !cfg.syncEnabled;
+  const local = !cfg.syncEnabled && !cfg.schoolPilot;
   async function submit(doc = null) {
     if (!/^[a-f0-9]{64}$/.test(secret)) return;
     if (local) {
@@ -48,7 +48,7 @@
     document.querySelector("#school").textContent = data.title;
     status.textContent = local
       ? "Homologação local • somente neste navegador."
-      : "Confira a escola antes de enviar.";
+      : cfg.schoolPilot ? "Homologação integrada • use apenas materiais de teste." : "Confira a escola antes de enviar.";
     form.hidden = false;
   } catch {
     status.textContent =

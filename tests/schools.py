@@ -14,6 +14,19 @@ with sync_playwright() as w:
  p.click('#login button')
  p.wait_for_selector('#avatar')
  p.set_default_timeout(3000)
+ pilot=p.evaluate("window.milleboxTest.schoolPilot")
+ row={}
+ if pilot:
+  assert p.evaluate("aiOnly && !window.milleboxTest.syncEnabled")
+  assert p.evaluate("req('/rest/v1/millebox_versions').then(()=>false,()=>true)")
+  def admin(r):
+   v=r.request.post_data_json
+   assert v['sid']=='pilot31_test' and r.request.headers['authorization']=='Bearer mock'
+   if v['op']=='create':
+    row.update(v['params'],id='testInvite',expires='2030-01-01')
+    return r.fulfill(json={'ok':True})
+   r.fulfill(json=[row] if row else [])
+  p.route("**/rpc/mb_school_admin",admin)
  p.evaluate("s.schools.push({id:'test',name:'Escola Exemplo',state:'Parceira'});go(4)")
  def panel():
   p.click('[data-act="schoolPortal:test"]')
@@ -21,10 +34,21 @@ with sync_playwright() as w:
  panel()
  p.click('#schoolCreate')
  url=p.input_value('[aria-label=Convite]')
- q=p.context.new_page()
+ q=b.new_page(service_workers="block") if pilot else p.context.new_page()
  q.set_default_timeout(3000)
  q.route("**/*",lambda r:r.fulfill(path=Path('dist')/Path(urlsplit(r.request.url).path).name))
- q.on('pageerror',lambda e:print(e))
+ if pilot:
+  def receive(r):
+   import hashlib
+   v=r.request.post_data_json
+   assert 'authorization' not in r.request.headers
+   assert hashlib.sha256(v['secret'].encode()).hexdigest()==row['fingerprint']
+   if row.get('submission'): return r.fulfill(body="null",content_type="application/json")
+   if v['doc'] is None: return r.fulfill(json={'title':row['title']})
+   row['submission']=v['doc']
+   r.fulfill(json={'ok':True})
+  q.route("**/rpc/mb_school_submit",receive)
+ q.on('pageerror' ,lambda e:print(e))
  q.goto(url)
  print(q.inner_text('#status'))
  q.fill('[name=year]','2027')
