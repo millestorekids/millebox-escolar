@@ -143,7 +143,11 @@ function composeMessage(kind, id) {
   if (!ctx) return notify("Confira o cadastro e o status do pedido.");
   const stamp = JSON.stringify(ctx);
   const draft = (n) =>
-    "Olá! Aqui é da MilleBox Escolar. " + ctx.options[n].text;
+    "Olá! Aqui é da MilleBox Escolar. " +
+    ctx.options[n].text +
+    (kind === "deal" && find(s.deals, id)?.omitted?.length
+      ? "\n" + omittedText(find(s.deals, id))
+      : "");
   edit(
     "WhatsApp inteligente",
     `<p><b>${esc(ctx.name)}</b> · ${esc(ctx.context)}</p>

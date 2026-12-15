@@ -116,6 +116,19 @@ function validate(x) {
       (d) =>
         Array.isArray(d.lines) &&
         d.lines.every(Boolean) &&
+        (d.omitted === undefined ||
+          (Array.isArray(d.omitted) &&
+            d.omitted.every(
+              (i) =>
+                typeof i?.name === "string" &&
+                Number.isInteger(i.qty) &&
+                i.qty > 0 &&
+                [
+                  "Sem oferta válida",
+                  "Fora deste orçamento",
+                  "Responsável fornecerá",
+                ].includes(i.reason),
+            ))) &&
         Number.isFinite(d.cost) &&
         Number.isFinite(d.sale) &&
         validLedger(d) &&

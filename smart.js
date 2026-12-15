@@ -117,7 +117,10 @@ function smartBudget() {
   update();
 }
 function smartDetails(d) {
-  if (!d.smart) return "";
+  if (!d.smart)
+    return d.omitted?.length
+      ? button("Resumo para família", "proposal:" + d.id, "soft")
+      : "";
   return `<p>Margem ${saleMargin(d.cost, d.sale)} · Meta ${esc(Number(d.smart.target) / 100)}% · Desconto adicional ${money(Number(d.smart.discount))}</p>${button("Resumo para família", "proposal:" + d.id, "soft")}`;
 }
 function proposal(d) {
@@ -125,6 +128,7 @@ function proposal(d) {
     "MilleBox Escolar • Orçamento",
     date(d.time),
     ...d.lines.map((i) => i.qty + " × " + i.name),
+    ...(d.omitted?.length ? [omittedText(d)] : []),
     "Total " + money(d.sale),
   ].join("\n");
   edit(
