@@ -1,0 +1,15 @@
+name: Conferir Preview parcial
+on:
+  push:
+    branches: [verificacao/parcial19]
+permissions: {}
+jobs:
+  conferir:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          u=https://millebox-escolar-git-feature-orcamento-parcial-millestorekids.vercel.app
+          curl -fsS "$u/sales.js" -o sales.js
+          echo '1c821ac137074f4520d93783eaba1e589bf13440177fce53b07a574b20d885b0  sales.js' | sha256sum -c
+          curl -fsS "$u/config.js" | grep -q '"syncEnabled":false'
+          curl -fsS "$u/" | grep -q 'sales.js'
