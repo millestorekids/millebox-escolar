@@ -87,7 +87,7 @@
         bad >= 0
           ? "Confira a linha " +
             rows[bad].line +
-            ". Use quantidade e descrição de até 240 caracteres."
+            ". Use quantidade de 1 a 9999 e descrição de até 240 caracteres."
           : "Confira a série e informe de 1 a 500 materiais.";
       return;
     }
@@ -97,8 +97,17 @@
       group: v.group.trim(),
       items,
     };
-    if (reviewed !== JSON.stringify(doc)) {
-      reviewed = JSON.stringify(doc);
+    const serialized = JSON.stringify(doc);
+    // A 007 mede jsonb::text em UTF-8. O PostgreSQL acrescenta espaços
+    // após cada separador dos objetos e do array, sem alterar as strings.
+    const spaces = 7 + items.length * 3 + (items.length - 1);
+    if (new TextEncoder().encode(serialized).length + spaces > 250000) {
+      review.textContent =
+        "A lista ultrapassa o tamanho máximo. Encurte as descrições dos materiais e revise novamente.";
+      return;
+    }
+    if (reviewed !== serialized) {
+      reviewed = serialized;
       review.textContent =
         items.length +
         " materiais\n" +

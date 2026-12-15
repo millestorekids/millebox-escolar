@@ -72,7 +72,29 @@ with ExitStack() as stack, sync_playwright() as w:
  q.fill('textarea','1 caderno')
  q.click('#send')
  assert 'Confirmar envio' in q.inner_text('#send')
- q.fill('textarea','2 lápis\n1 régua <img src=x>')
+ # jsonb::text usa espaços após vírgulas e dois-pontos.
+ items=[dict(qty=2,name='lápis'),dict(qty=1,name='régua <img src=x>')]
+ items.extend(dict(qty=9999,name='á'*240) for _ in range(498))
+ doc=dict(grade='2º ano',year='2027',group='',items=items)
+ excess=len(json.dumps(doc,ensure_ascii=False).encode())-250000
+ assert 0<excess<498*240
+ for item in items[2:]:
+  n=min(240,excess)
+  item['name']='a'*n+'á'*(240-n)
+  excess-=n
+ assert len(json.dumps(doc,ensure_ascii=False).encode())==250000
+ materials='\n'.join(f"{i['qty']} {i['name']}" for i in items)
+ for invalid,message in [
+  ('10000 lápis','linha 1.'),
+  ('1 '+'a'*241,'linha 1.'),
+  ('1 lápis\n'*501,'500 materiais'),
+  (materials.replace('a','á',1),'tamanho máximo'),
+ ]:
+  q.fill('textarea',invalid)
+  q.click('#send')
+  assert message in q.inner_text('#review'),message
+  assert q.inner_text('#send')=='Revisar lista'
+ q.fill('textarea',materials)
  q.click('#send')
  assert '2 × lápis' in q.inner_text('#review')
  assert q.locator('#review img').count()==0
@@ -107,8 +129,10 @@ with ExitStack() as stack, sync_playwright() as w:
  assert p.evaluate('s.lists')==before
  accept=True
  p.click('[data-approve]')
- p.wait_for_function('list()?.items?.length===2')
+ p.wait_for_function('list()?.items?.length===500')
  assert p.evaluate('list().school==="test" && list().items[0].qty===2')
+ assert p.evaluate('list().items.map(({qty,name})=>({qty,name}))')==items
+ print('OK 500 materiais, 9999 unidades e 250000 bytes')
  p.evaluate('go(4)')
  panel()
  assert p.locator('[data-approve]').count()==0

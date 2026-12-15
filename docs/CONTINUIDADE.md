@@ -26,3 +26,9 @@ Os dois cenários acima passaram com troca de convite, retorno ao válido, indic
 ### Interrupção durante a confirmação
 
 Em 56f0cde, com a requisição suspensa, os campos ainda aceitavam alterações que não iriam no envio. O teste integrado reproduziu a falha. Agora o formulário bloqueia alterações durante a confirmação. Ao interromper a primeira tentativa antes de alcançar o banco isolado, o teste confirmou que a lista permaneceu editável com o conteúdo original, passou por nova revisão e chegou à importação. Os dois cenários acima passaram. Se a resposta se perder após o servidor gravar, a orientação permanece conferir com a equipe antes de tentar novamente. Não há reenvio automático.
+
+### Limites da lista escolar
+
+Em f4ecbaa, uma lista de 250001 bytes chegava à confirmação apesar do limite de 250000 bytes da função SQL. O formulário agora verifica o tamanho em UTF-8 com os separadores de jsonb::text antes da confirmação. Se a estrutura do documento mudar, atualizar a contagem de separadores em escola.js.
+
+Os testes local e integrado passaram. Verificaram a recusa de 501 linhas, quantidade 10000, descrição de 241 caracteres e documento de 250001 bytes. O caso válido de 250000 bytes percorreu envio, revisão e importação. Todas as 500 descrições e quantidades foram comparadas com a origem, incluindo acentos e quantidades de 9999. A consulta pública de configuração continuou retornando HTTP 403.
