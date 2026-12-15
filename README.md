@@ -111,3 +111,8 @@ Testes locais com Chromium e Playwright após `node preview.mjs` e `python tests
 
 ### Homologação integrada 007
 No Preview Vercel de feature/v31-escolas sem MB_TEST_URL, apenas os convites usam o projeto real além do login e da IA. O identificador da escola recebe prefixo pilot31_. O cadastro e a lista importada ficam locais. A regra de duas abas acima vale somente para build local. Não compartilhe links com escolas reais nesta etapa. Execute migrations/check_schools.sql antes e depois da 007. Execute a 007 apenas se AUSENTE e com gestor autorizado. Use o mesmo perfil no painel durante o teste. Para testar a interface em dois contextos com transporte HTTP simulado e funções SQL em PGlite (@electric-sql/pglite 0.6.3 disponível para Node), execute VERCEL_ENV=preview VERCEL_GIT_COMMIT_REF=feature/v31-escolas node preview.mjs e python tests/schools.py.
+
+### Variação principal por material
+Em Cotações → Fotos e variações, use **Definir como principal**. O destaque mostra o custo unitário e o custo da quantidade pedida. O mapa continua comparando as menores ofertas, com a escolha efetiva e seu preço na última coluna. Troque a opção a qualquer momento ou volte ao menor preço. Revise uma principal indisponível antes de fazer um orçamento completo. O parcial permite excluir o material. As famílias ainda podem escolher outras opções disponíveis. Orçamentos gravados e links existentes preservam os valores originais.
+
+Homologação sem dados reais em perfil limpo do Preview. Restaure somente ali tests/cadernos.json, depois escolha Caderno capa dura e confira R$ 46,50 de custo e R$ 60,45 de venda. Execute node preview.mjs e python tests/primary.py. Sem migração SQL. Para voltar à interface anterior, retorne ao deployment anterior, preservando os dados.

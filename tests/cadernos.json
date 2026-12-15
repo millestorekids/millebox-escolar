@@ -1,0 +1,85 @@
+{
+  "version": 2,
+  "lists": [
+    {
+      "id": "bosque",
+      "name": "Teste de cadernos • 2º ano",
+      "school": "teste",
+      "group": "2º ano",
+      "grade": "2º ano",
+      "items": [
+        {
+          "id": "item0",
+          "name": "Caderno universitário",
+          "qty": 3,
+          "prices": {
+            "loja": 1
+          },
+          "variants": [
+            {
+              "id": "c8e321c2-1b62-4ded-b069-0eb7a960437b",
+              "name": "Caderno básico",
+              "cost": 690,
+              "active": true,
+              "compatible": true,
+              "available": true,
+              "supplier": "loja",
+              "photos": []
+            },
+            {
+              "id": "4b84a3ad-45af-441c-8467-9f431191cd5c",
+              "name": "Caderno capa dura",
+              "cost": 1550,
+              "active": true,
+              "compatible": true,
+              "available": true,
+              "supplier": "loja",
+              "photos": []
+            },
+            {
+              "id": "36d9d53f-10b8-4344-8fc5-c32ac0d3ff34",
+              "name": "Caderno personalizado",
+              "cost": 2800,
+              "active": true,
+              "compatible": true,
+              "available": true,
+              "supplier": "loja",
+              "photos": []
+            }
+          ]
+        }
+      ],
+      "finance": {
+        "margin": 30
+      }
+    }
+  ],
+  "schools": [
+    {
+      "id": "teste",
+      "name": "Escola de teste"
+    }
+  ],
+  "suppliers": [
+    {
+      "id": "loja",
+      "name": "Loja de teste"
+    }
+  ],
+  "clients": [
+    {
+      "id": "A",
+      "name": "Família A"
+    },
+    {
+      "id": "B",
+      "name": "Família B"
+    }
+  ],
+  "deals": [],
+  "events": [],
+  "history": [],
+  "positions": {},
+  "selected": "bosque",
+  "current": "loja"
+}
