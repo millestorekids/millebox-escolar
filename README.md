@@ -142,3 +142,36 @@ No Preview de fix/mapa-fornecedores, abra Mapa comparativo → Conferir mapa da 
 Na homologação, abra Orçamentos → Loja virtual → Usar lista da nuvem. No Mix, cada material inicia na oferta do fornecedor escolhido ou na menor oferta válida da linha em modo automático. Para loja única, as opções são restritas à loja selecionada. Confira produtos sem oferta e preços de venda antes de exibir o kit. O teste da vitrine e a conversão em pedido usam o mesmo perfil privado. Não execute a migração 008 nesta etapa.
 
 Para validar os dois cenários com a nuvem simulada, execute também `SHOP_SCENARIO=single python tests/shop_read.py` e `SHOP_SCENARIO=mix python tests/shop_read.py` no build de Preview da loja.
+### Orçamento por aluno e mínimo do distribuidor
+
+O mínimo é informativo nos novos orçamentos e links. Em Pedidos → Compras consolidadas, selecione pedidos confirmados para conferir o subtotal bruto por fornecedor e quanto falta para o mínimo cadastrado. Essa consulta não soma automaticamente todos os pedidos da base. Links anteriores mantêm as condições originais.
+
+Em Orçamentos, informe o aluno e selecione o responsável se desejar. Confira o registro salvo e baixe o resumo em TXT se necessário. O nome do aluno aparece no painel e no nome do arquivo. Guarde o arquivo em dispositivo privado. Para enviar, use **Link de aprovação** no registro e revise as descrições. A proposta fixa contém os itens incluídos, as exclusões e o total salvo. Não inclui fotos nem troca de opções. Para variações e fotos, use Personalizar para família. Copie o link na emissão. Quem tiver o link pode responder uma vez. Para substituir um link ativo, revogue-o em Escolhas das famílias.
+
+Após o retorno, revise a disponibilidade em Escolhas das famílias e confirme o pedido. O orçamento vinculado passa a Aguardando pagamento. Lance o recebimento manualmente em Pedidos. Não há cobrança automática.
+
+No Preview da branch fix/orcamento-aluno, use Orçamentos → Testar 25 de 27 itens. A simulação é local e não envia links. Execute `VERCEL_ENV=preview VERCEL_GIT_COMMIT_REF=fix/orcamento-aluno node preview.mjs` e `python tests/budget_demo.py`. O teste integrado tests/choices.py usa Chromium, servidor HTTP local e PGlite com a migração 005 existente. Sem nova migração. Para rollback, suspenda a emissão, confira retornos pendentes, revogue os links ativos dessa versão e retorne ao deployment anterior. Confira pedidos já convertidos antes de importar qualquer retorno na versão antiga.
+
+### V3.1.1 • Orçamento interativo
+
+Na branch feature/v311-interativo, abra Orçamentos → Simular orçamento da nuvem. A consulta autenticada lê os registros de orçamentos e pedidos da última revisão pelo identificador da conta, sob RLS. Selecione o aluno e confira a data e o valor. A simulação fica em memória. Simular aprovação mostra a conferência da equipe sem gravar pedido, emitir link ou responder a um link real. Não compartilhe o Preview com famílias.
+
+Na emissão de um novo link, a opção de alterar quantidades é configurável. Propostas salvas usam os produtos e preços da emissão. Para oferecer alternativas com fotos, use Personalizar para família. Na proposta interativa é possível distribuir unidades entre opções, aumentar, retirar ou restaurar um item e restaurar a lista original. Limite por material de 999 unidades ou a quantidade original se maior. Quantidades inteiras, pelo menos um item e total positivo. Fretes dos fornecedores usados, descontos por faixa e margem são recalculados. Custos fixos e ajustes comerciais em reais permanecem. Confira o lucro na revisão, sobretudo para descontos fixos e orçamentos inteligentes.
+
+Em Escolhas das famílias, confira o comparativo, as observações, o custo e a disponibilidade. Ao confirmar, somente as linhas aprovadas entram no pedido aguardando pagamento manual. A proposta enviada fica no histórico. Para compras consolidadas confirme o pedido após a conferência do pagamento.
+
+**Ativação posterior à homologação**. A 008 pertence à Loja Virtual. Aplique migrations/009_interactive.sql sobre a 005, sem precisar da 008. Antes da publicação, configure MB_FLEX_RELEASE=flex-009. Sem a variável, novos links mantêm o modo anterior. Links antigos continuam com quantidades originais. Nenhuma mudança em RLS ou novas tabelas. Para interromper novas emissões flexíveis, remova a variável e faça redeploy. Mantenha o código de leitura e a 009 até revisar os retornos e revogar ou expirar links interativos. Só então volte ao deployment anterior. Preserve pedidos e snapshots.
+
+**Testes**. Execute `VERCEL_ENV=preview VERCEL_GIT_COMMIT_REF=feature/v311-interativo node preview.mjs` e `python tests/flex.py`. Para integração use tests/choices.py com Chromium, PGlite e servidor HTTP local da raiz do projeto, com MB_ORIGIN apontando para esse servidor. Os testes usam dados fictícios.
+
+### V3.1.1 • Homologação integrada no celular
+
+Use **somente** `migrations/009_homologacao.sql` no SQL Editor do projeto com as migrações até a 005. Confira INSTALADA e pelo menos um gestor. Esta instalação é independente da 009 definitiva. As funções usam o controle de gestores e os limites com prefixo pilot009. A tabela privada pilot009_orders usa RLS. O Preview não habilita a sincronização geral nem altera as funções de produção.
+
+Em Orçamentos, use Gerar link de teste e escolha um orçamento de teste. O link expira em 24 horas. O teste guarda linhas, condições, custos e respostas na tabela do piloto. O aplicativo remove nome, cliente, identificadores da lista e do orçamento. Confira se os materiais não contêm dados pessoais. No celular use somente observações fictícias. Confira a aprovação em Retornos de teste. A opção Excluir teste apaga a cópia e invalida o link. A expiração por si só não apaga o registro. Nenhum pedido ou pagamento real é gerado.
+
+Para validar, execute o build do Preview e tests/flex.py com Playwright, Chromium e PGlite disponível para Node. Para desativar, exclua as cópias no Preview, volte ao deployment anterior e retire as permissões de execução das funções públicas mb_pilot009(text,text,jsonb) para anon e mb_pilot009_admin(text,jsonb) para authenticated. Não altere as funções mb_choices.
+
+### Loja Virtual após a V3.1.1
+
+No Preview da loja, use Orçamentos → Loja virtual → Usar lista da nuvem. A leitura utiliza a conta autenticada. Abra a vitrine em outra aba do mesmo perfil privado e preencha contatos fictícios. A solicitação e o pedido da loja ficam nesse perfil durante a simulação. A aprovação do orçamento interativo permanece no fluxo de Escolhas das famílias. A migração 008 não é necessária para este Preview.

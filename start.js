@@ -7,7 +7,12 @@ document.addEventListener("click", async (e) => {
   const row = b.closest("[data-item]");
   try {
     switch (op) {
-      case "cloudMap": return await previewMap(b);
+      case "pilotReturns":return await pilotReturns();
+      case "pilotIssue":return await cloudBudget(b,true);
+      case "flexPreview":
+        return await cloudBudget(b);
+      case "cloudMap":
+        return await previewMap(b);
       case "message":
         return composeMessage(k, id);
       case "bank":
@@ -15,7 +20,8 @@ document.addEventListener("click", async (e) => {
       case "shop": return await shopPanel();
       case "cloudShop": return await shopFromCloud(b);
       case "publishKit": return await publishKit();
-      case "schoolPortal": return await schoolPanel(k);
+      case "schoolPortal":
+        return await schoolPanel(k);
       case "family":
         return family(k, id);
       case "removeSupplier":
@@ -161,6 +167,48 @@ document.addEventListener("click", async (e) => {
         return purchaseDialog();
       case "smart":
         return smartBudget();
+      case "budgetDemo": {
+        if (
+          !aiOnly ||
+          !window.milleboxTest.budgetDemo ||
+          s.lists.some((l) => l.budgetDemo)
+        )
+          return;
+        const id = uid(),
+          l = {
+            ...newList(),
+            budgetDemo: true,
+            budgetStore: id,
+            name: "Simulação de pedido mínimo",
+            finance: { margin: 30 },
+            items: SEED.map(([, name], j) => ({
+              id: uid(),
+              qty: 1,
+              name,
+              prices:
+                j === 23 || j === 24 ? {} : { [id]: j === 0 ? 29.02 : 10 },
+            })),
+          };
+        s.suppliers.push({ id, name: "Loja de teste", minimum: 500 });
+        s.lists.push(l);
+        s.selected = l.id;
+        s.current = id;
+        save("Simulação local");
+        go(6);
+        return partialBudget();
+      }
+      case "approval":
+        return makeFamily(find(s.deals, k));
+      case "fileBudget": {
+        const d = find(s.deals, k);
+        return download(
+          "Orçamento - " +
+            d.student.replace(/[^\p{L}\p{N} ._-]/gu, "_") +
+            ".txt",
+          proposalText(d),
+          "text/plain;charset=utf-8",
+        );
+      }
       case "proposal":
         return proposal(find(s.deals, k));
       case "partial":
@@ -183,7 +231,37 @@ document.addEventListener("click", async (e) => {
               "number",
               "min=0 step=0.01 required",
             ),
-          (v) => {
+          async (v) => {
+            if (
+              stage(d) < 2 &&
+              stages.indexOf(v.state) >= 2 &&
+              window.milleboxTest.flexible &&
+              choicesOn()
+            ) {
+              try {
+                const rows = await choicesAdmin("list");
+                if (
+                  rows.some(
+                    (r) =>
+                      r.snapshot.flexible &&
+                      r.snapshot.dealId === d.id &&
+                      !r.revoked_at &&
+                      (r.accepted_at || Date.parse(r.expires_at) > Date.now()),
+                  )
+                ) {
+                  notify(
+                    "Revise o link interativo em Escolhas das famílias antes de criar o pedido.",
+                  );
+                  return false;
+                }
+                if (find(s.deals, k) !== d || conflict || failed) throw Error();
+              } catch {
+                notify(
+                  "Não foi possível conferir os retornos. Tente novamente.",
+                );
+                return false;
+              }
+            }
             if (d.dispatch && d.state !== v.state) {
               if (
                 ["Aguardando entrega", "Entregue"].includes(v.state) &&
@@ -356,10 +434,13 @@ document.addEventListener("change", async (e) => {
     persist();
     render();
   }
-  if (t.matches("[data-win],[data-principal],[data-scenario]") && !t.closest("#cloudReport")) {
-    if (!changeScenario(list(),t)) return;
+  if (
+    t.matches("[data-win],[data-principal],[data-scenario]") &&
+    !t.closest("#cloudReport")
+  ) {
+    if (!changeScenario(list(), t)) return;
     save("Composição do orçamento atualizada");
-    refreshMap($("view"),render,t);
+    refreshMap($("view"), render, t);
   }
   if (t.id === "restore") {
     try {

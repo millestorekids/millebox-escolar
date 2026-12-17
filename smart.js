@@ -26,8 +26,8 @@ function smartBudget() {
   if (!l) return go(1);
   const { a, cost, sale } = calc();
   if (!a.valid || !smartPrice(cost, 0, sale, 0))
-    return notify("Confira preços, custos e mínimos no mapa comparativo.");
-  if (!s.clients.length) return notify("Cadastre um cliente primeiro.");
+    return notify("Confira preços, custos e entrega no mapa comparativo.");
+
   const stamp = JSON.stringify([l.id, l.name, a.lines, cost, sale]);
   const amount = 'required min="0" step="0.01" inputmode="decimal"';
   edit(
@@ -41,8 +41,7 @@ function smartBudget() {
  <div id="estimate" aria-live="polite"></div>
  <button type="button" class="soft" id="useFloor">Aplicar mínimo com desconto</button></div>
  <p>O preço atual já considera o Financeiro. A simulação vale só para este rascunho. Não altera a lista nem os links das famílias.</p>` +
-      select("client", "Cliente", s.clients) +
-      field("student", "Aluno", "", "text", "required maxlength=120"),
+      proposalFields(),
     (v) => {
       const current = calc(),
         p = update();
@@ -50,7 +49,7 @@ function smartBudget() {
         !p ||
         p.sale < p.floor ||
         !v.student.trim() ||
-        !find(s.clients, v.client) ||
+        (v.client && !find(s.clients, v.client)) ||
         !current.a.valid ||
         stamp !==
           JSON.stringify([
@@ -68,7 +67,8 @@ function smartBudget() {
         id: uid(),
         name: l.name,
         list: l.id,
-        client: v.client,
+        client: v.client || "",
+        ...quoteTerms(a),
         student: v.student.trim(),
         lines: structuredClone(a.lines),
         cost,
@@ -118,19 +118,21 @@ function smartBudget() {
 }
 function smartDetails(d) {
   if (!d.smart)
-    return d.omitted?.length
-      ? button("Resumo para família", "proposal:" + d.id, "soft")
-      : "";
+    return button("Resumo para família", "proposal:" + d.id, "soft");
   return `<p>Margem ${saleMargin(d.cost, d.sale)} · Meta ${esc(Number(d.smart.target) / 100)}% · Desconto adicional ${money(Number(d.smart.discount))}</p>${button("Resumo para família", "proposal:" + d.id, "soft")}`;
 }
-function proposal(d) {
-  const text = [
+function proposalText(d) {
+  return [
     "MilleBox Escolar • Orçamento",
     date(d.time),
     ...d.lines.map((i) => i.qty + " × " + i.name),
     ...(d.omitted?.length ? [omittedText(d)] : []),
     "Total " + money(d.sale),
+    "Sujeito à disponibilidade. Pagamento manual após confirmação.",
   ].join("\n");
+}
+function proposal(d) {
+  const text = proposalText(d);
   edit(
     "Resumo para família",
     `<p>Revise os nomes dos materiais antes de compartilhar. Copiar não envia nem altera o status.</p><textarea readonly rows="10" aria-label="Resumo" id="proposalText">${esc(text)}</textarea>`,

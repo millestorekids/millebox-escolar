@@ -11,13 +11,15 @@ function choiceSnapshot(l, customer) {
   const { a, sale } = calc(),
     f = l.finance;
   if (!a.valid || sale <= 0 || a.lines.some((row) => !row.cost))
-    throw Error("Complete as cotações, mínimos e custos antes de enviar.");
+    throw Error("Complete as cotações e custos antes de enviar.");
   const vendors = {},
     ps = comparisonStores(),
     margin = Number(f.margin || 0);
   const lines = l.items.map((i, index) => {
-    const chosen=a.lines[index];
-    const matches = v => v.vendor === chosen.id && (!chosen.variantId || v.id===chosen.variantId);
+    const chosen = a.lines[index];
+    const matches = (v) =>
+      v.vendor === chosen.id &&
+      (!chosen.variantId || v.id === chosen.variantId);
     const options = (
       variants(i).length || supplierPicks(i).size
         ? budgetVariants(i, ps)
@@ -29,7 +31,7 @@ function choiceSnapshot(l, customer) {
             },
           ]
     )
-      .filter(v=>!l.budgetStore||variantStore(v)===l.budgetStore)
+      .filter((v) => !l.budgetStore || variantStore(v) === l.budgetStore)
       .map((v) => {
         const vendor = variantStore(v),
           p = find(ps, vendor);
@@ -37,7 +39,7 @@ function choiceSnapshot(l, customer) {
           return null;
         vendors[vendor] = {
           name: p.name,
-          minimum: cents(p.minimum),
+          minimum: 0,
           threshold: cents(p.threshold),
           freight: cents(p.freight) + cents(p.trip),
           discount: Number(p.discount || 0),
@@ -52,9 +54,8 @@ function choiceSnapshot(l, customer) {
         };
       })
       .filter(Boolean)
-      .sort((x, y) =>
-        Number(matches(y)) - Number(matches(x)) ||
-        x.cost - y.cost,
+      .sort(
+        (x, y) => Number(matches(y)) - Number(matches(x)) || x.cost - y.cost,
       );
     if (!options.length || !matches(options[0]))
       throw Error("Revise a variação principal de " + i.name + ".");
@@ -78,79 +79,463 @@ function choiceSnapshot(l, customer) {
     sale,
   };
 }
-function makeFamily() {
+function savedQuote(d) {
+  const gross = d.lines.reduce((n, x) => n + x.cost, 0);
+  const products = d.terms?.products ?? gross;
+  const margin = d.terms?.margin ?? 0;
+  const vendors =
+    d.terms?.vendors ??
+    Object.fromEntries(
+      d.lines.map((x) => [
+        x.id,
+        { name: x.store, minimum: 0, threshold: 0, discount: 0, freight: 0 },
+      ]),
+    );
+  const extra =
+    d.cost -
+    products -
+    Object.values(vendors).reduce((n, x) => n + x.freight, 0);
+  const adjustment = d.sale - d.cost - Math.round((products * margin) / 100);
+  const lines = d.lines.map((x, j) => {
+    const cost = x.cost / x.qty;
+    if (!Number.isSafeInteger(cost) || cost <= 0 || !vendors[x.id])
+      throw Error("Revise o custo de " + x.name);
+    return {
+      id: String(j),
+      name: x.name,
+      qty: x.qty,
+      options: [
+        {
+          id: String(j),
+          name: x.name,
+          vendor: x.id,
+          cost,
+          sale: Math.round((cost * (100 + margin)) / 100),
+          photos: [],
+        },
+      ],
+    };
+  });
+  if (extra < 0 || d.sale <= 0 || !lines.length)
+    throw Error("Revise os custos e gere uma nova versão.");
+  return {
+    dealId: d.id,
+    list: d.list,
+    client: d.client,
+    person: d.student,
+    school: d.omitted?.length ? "Orçamento parcial" : "Orçamento",
+    group: [
+      omittedText(d),
+      "Sujeito à disponibilidade. Pagamento manual após confirmação.",
+    ]
+      .filter(Boolean)
+      .join(" · "),
+    sale: d.sale,
+    lines,
+    initial: lines.map((x) => [x.qty]),
+    vendors,
+    extra,
+    margin,
+    fixed: Math.max(0, adjustment),
+    discount: Math.max(0, -adjustment),
+  };
+}
+function approvalReport(r) {
+  const d = r.snapshot,
+    t = r.response;
+  if (!t || !d.flexible) return "";
+  const rows = d.lines.map((line, i) => {
+    const q = t.picks[i],
+      sum = q.reduce((a, b) => a + b, 0),
+      swap = q.some((v, j) => j > 0 && v);
+    const kind = !sum
+      ? "drop"
+      : swap
+        ? "swap"
+        : sum !== line.qty
+          ? "editQty"
+          : "";
+    const label = !sum
+      ? "Retirado"
+      : swap
+        ? "Variação alterada"
+        : sum !== line.qty
+          ? "Quantidade alterada"
+          : "Mantido";
+    const selected = line.options.flatMap((o, j) =>
+      q[j] ? [q[j] + " × " + o.name] : [],
+    );
+    return (
+      '<div class="changeLine ' +
+      kind +
+      '"><b>' +
+      label +
+      " · " +
+      line.qty +
+      " → " +
+      sum +
+      "</b><br>" +
+      esc(line.name) +
+      (swap
+        ? "<br>Original · " +
+          esc(line.options[0].name) +
+          "<br>" +
+          esc(selected.join(" / "))
+        : "") +
+      "</div>"
+    );
+  });
+  const approved = choiceLines(r);
+  const counts = t.picks.map((row) => row.reduce((a, b) => a + b, 0));
+  const removed = counts.filter((n) => !n).length;
+  const modified = counts.filter((n, i) => n && n !== d.lines[i].qty).length;
+  return (
+    "<h3>Conferência do pedido</h3><p>Enviado " +
+    money(d.sale) +
+    " · Aprovado <b>" +
+    money(t.sale) +
+    "</b> · Diferença " +
+    money(t.sale - d.sale) +
+    "</p><p>Retirados · " +
+    removed +
+    " · Quantidades alteradas · " +
+    modified +
+    "</p><p>Observações · " +
+    esc(t.note || "Nenhuma") +
+    "</p>" +
+    rows.join("") +
+    "<h3>Comprar somente estes materiais</h3>" +
+    approved
+      .map(
+        (l) => "<p>" + esc(l.qty + " × " + l.name + " · " + l.store) + "</p>",
+      )
+      .join("")
+  );
+}
+function previewReturn(frame, doc) {
+  const ctrl = new AbortController();
+  modal.addEventListener(
+    "close",
+    () => {
+      if (!frame.isConnected || !modal.open) ctrl.abort();
+    },
+    { signal: ctrl.signal },
+  );
+  window.addEventListener(
+    "message",
+    (e) => {
+      if (
+        e.origin !== location.origin ||
+        e.source !== frame.contentWindow ||
+        !frame.isConnected ||
+        !e.data?.simulation
+      )
+        return;
+      ctrl.abort();
+      edit(
+        "Simulação · sem gravação",
+        approvalReport({ snapshot: doc, response: e.data }),
+        () => {},
+        "Fechar",
+      );
+    },
+    { signal: ctrl.signal },
+  );
+}
+async function pilot009(op, payload = {}) {
+  if (!aiOnly || !session || !window.milleboxTest.quotePreview) throw Error();
+  return req("/rest/v1/rpc/mb_pilot009_admin", {
+    method: "POST",
+    body: JSON.stringify({ op, payload }),
+  });
+}
+async function pilotReturns() {
+  try {
+    const owner = session.user.id,
+      rows = await pilot009("list");
+    if (owner !== session?.user.id) return;
+    edit(
+      "Retornos de teste",
+      "<p>Homologação · nenhum pedido será criado.</p>" +
+        (rows
+          .map(
+            (r, i) =>
+              "<section><h3>" +
+              esc(r.id.slice(0, 8)) +
+              " · " +
+              money(r.snapshot.sale) +
+              "</h3><p>" +
+              date(r.created_at) +
+              " · " +
+              (r.accepted_at
+                ? "Aprovado"
+                : Date.parse(r.expires_at) < Date.now()
+                  ? "Expirado"
+                  : r.opened_at
+                    ? "Aberto"
+                    : "Aguardando abertura") +
+              "</p>" +
+              approvalReport(r) +
+              '<button type="button" class="danger" data-remove-test="' +
+              i +
+              '">Excluir teste</button></section>',
+          )
+          .join("") || "Nenhum teste."),
+      () => {},
+      "Fechar",
+    );
+    for (const b of $("form").querySelectorAll("[data-remove-test]"))
+      b.onclick = async () => {
+        if (!confirm("Excluir somente esta cópia de teste e invalidar o link?"))
+          return;
+        try {
+          await pilot009("remove", { id: rows[b.dataset.removeTest].id });
+          await pilotReturns();
+        } catch {
+          notify("Confira a conexão e reabra os retornos.");
+        }
+      };
+  } catch {
+    notify("Confira a migração 009 de homologação, a sessão e a conexão.");
+  }
+}
+async function issuePilot(doc, owner) {
+  const { secret, fingerprint } = await makeToken();
+  if (owner !== session?.user.id) return;
+  for (const field of ["dealId", "list", "person", "client"]) delete doc[field];
+  doc.school = "Teste 009 · sem compra nem cobrança";
+  doc.group = "Homologação interna. Use somente observações fictícias.";
+  const issued = await pilot009("issue", { doc, hash: fingerprint });
+  if (owner !== session?.user.id) return;
+  const link = new URL("./escolhas.html", location.href);
+  link.hash = "teste009-" + secret;
+  edit(
+    "Link real de teste",
+    "<p>Teste " +
+      esc(issued.id.slice(0, 8)) +
+      " · " +
+      money(doc.sale) +
+      ' · válido por 24 horas. Copie agora e abra apenas no seu celular.</p><input id="pilotUrl" readonly value="' +
+      esc(link.href) +
+      '"><button type="button" id="copyPilot">Copiar link</button><p>Depois de aprovar, abra Retornos de teste.</p>',
+    () => {},
+    "Fechar",
+  );
+  $("copyPilot").onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(link.href);
+      $("copyPilot").textContent = "Copiado";
+    } catch {
+      $("pilotUrl").select();
+    }
+  };
+}
+async function cloudBudget(trigger, issue = false) {
+  if (!aiOnly || !session || !window.milleboxTest.quotePreview) return;
+  const owner = session.user.id;
+  trigger.disabled = true;
+  try {
+    await refresh();
+    if (session?.user.id !== owner) return;
+    const params = new URLSearchParams({
+      user_id: "eq." + owner,
+      order: "revision.desc",
+      limit: "1",
+      select: "user_id,revision,deals:payload->deals",
+    });
+    const res = await fetch(URLBASE + endpoint + "?" + params, {
+      headers: headers(),
+      cache: "no-store",
+      redirect: "error",
+      signal: AbortSignal.timeout(30000),
+    });
+    if (!res.ok) throw Error();
+    const [row] = await res.json();
+    if (!trigger.isConnected || session?.user.id !== owner) return;
+    if (!row || row.user_id !== owner || !Number.isSafeInteger(row.revision))
+      throw Error();
+    const entries = (row.deals || [])
+      .map((d) => d.sentQuote || d)
+      .filter(
+        (d) =>
+          d.lines?.length &&
+          d.sale > 0 &&
+          stage(d) >= 0 &&
+          (stage(d) < 2 || d.terms) &&
+          Number.isFinite(d.cost),
+      );
+    if (!entries.length)
+      return notify("Nenhum orçamento salvo na última revisão.");
+    edit(
+      issue ? "Gerar link de teste" : "Simular orçamento da nuvem",
+      "<p>Revisão " +
+        row.revision +
+        (issue
+          ? " · cópia isolada por 24 horas. Revise as descrições antes de compartilhar.</p>"
+          : " · somente leitura. Nenhum link será emitido.</p>") +
+        select(
+          "quoteIndex",
+          "Aluno e orçamento",
+          entries.map((d, j) => ({
+            id: String(j),
+            name:
+              d.student +
+              " · " +
+              d.name +
+              " · " +
+              money(d.sale) +
+              " · " +
+              date(d.time) +
+              (stage(d) >= 2 ? " · Já convertido" : ""),
+          })),
+        ),
+      async (v) => {
+        if (session?.user.id !== owner) return false;
+        const d = entries[v.quoteIndex];
+        try {
+          const doc = { ...savedQuote(d), flexible: true };
+          if (issue) {
+            if (
+              !confirm(
+                "Gerar uma cópia real de teste por " +
+                  money(doc.sale) +
+                  "? Não cria pedido.",
+              )
+            )
+              return false;
+            await issuePilot(doc, owner);
+          } else localChoice(doc);
+        } catch (err) {
+          notify(err.message);
+        }
+        return false;
+      },
+      issue ? "Emitir link de teste" : "Simular como responsável",
+    );
+  } catch {
+    notify(
+      "Não foi possível ler os orçamentos. Confira a sessão e a sincronização.",
+    );
+  } finally {
+    trigger.disabled = false;
+  }
+}
+
+function localChoice(doc) {
+  modal.close();
+  const frame = document.createElement("iframe");
+  frame.title = "Simulação";
+  frame.src = "./escolhas.html#local";
+  frame.className = "choiceFrame";
+  edit("Simulação local • sem envio", "", () => {}, "Fechar");
+  $("form").prepend(frame);
+  if (doc.flexible) previewReturn(frame, doc);
+  frame.onload = async () => {
+    const photos = {};
+    for (const id of new Set(
+      doc.lines.flatMap((l) => l.options.flatMap((o) => o.photos)),
+    )) {
+      try {
+        photos[id] = await productImage(await readPhoto(id), true);
+      } catch {}
+    }
+    frame.contentWindow.postMessage({ doc, photos }, location.origin);
+  };
+}
+function makeFamily(deal) {
   const l = list();
-  if (!l) return;
-  if (!s.clients.length) return notify("Cadastre o responsável em Clientes.");
-  const formBody =
-    select("client", "Responsável", s.clients) +
-    field(
-      "school",
-      "Escola",
-      find(s.schools, l.school)?.name,
-      "text",
-      "required",
-    ) +
-    field("group", "Turma", l.group || l.grade, "text", "required") +
-    field("days", "Validade em dias", 7, "number", "required min=1 max=30");
+  if (!l && !deal) return;
+  if (!deal && !s.clients.length)
+    return notify("Cadastre o responsável em Clientes.");
+  const formBody = deal
+    ? "<p>" +
+      esc(deal.student) +
+      " · " +
+      money(deal.sale) +
+      "</p><p>Confira os materiais antes de enviar. O pagamento será combinado manualmente.</p><details><summary>Revisar proposta</summary><p>" +
+      esc(proposalText(deal)).replaceAll("\n", "<br>") +
+      "</p></details>" +
+      field("days", "Validade em dias", 7, "number", "required min=1 max=30")
+    : select("client", "Responsável", s.clients) +
+      field(
+        "school",
+        "Escola",
+        find(s.schools, l.school)?.name,
+        "text",
+        "required",
+      ) +
+      field("group", "Turma", l.group || l.grade, "text", "required") +
+      field("days", "Validade em dias", 7, "number", "required min=1 max=30");
   edit(
     choiceStages[0],
     formBody +
+      (window.milleboxTest.flexible
+        ? '<label><input type="checkbox" name="flexible" checked> Permitir alterar quantidades e retirar materiais</label>'
+        : "") +
       "<p>Confira se descrições e fotos podem ser compartilhadas. Qualquer pessoa com o link pode responder uma vez.</p>" +
       (!choicesOn()
         ? "<p>Simulação local, sem envio. Links reais exigem ambiente integrado.</p>"
         : ""),
     async (v) => {
-      if (l !== list() || conflict || failed) {
+      if (
+        (deal
+          ? find(s.deals, deal.id) !== deal || stage(deal) >= 2
+          : l !== list()) ||
+        conflict ||
+        failed
+      ) {
         notify("Confira a lista e a sincronização.");
         return false;
       }
-      const client = find(s.clients, v.client);
+      const client = deal
+        ? find(s.clients, deal.client) || { name: deal.student }
+        : find(s.clients, v.client);
       let doc;
       try {
-        doc = choiceSnapshot(l, {
-          client: v.client,
-          person: client.name,
-          school: v.school,
-          group: v.group,
-        });
+        doc = deal
+          ? savedQuote(deal)
+          : choiceSnapshot(l, {
+              client: v.client,
+              person: client.name,
+              school: v.school,
+              group: v.group,
+            });
       } catch (e) {
         notify(e.message);
         return false;
       }
+      if (window.milleboxTest.flexible && v.flexible) doc.flexible = true;
       if (!choicesOn()) {
-        modal.close();
-        const frame = document.createElement("iframe");
-        frame.title = "Simulação";
-        frame.src = "./escolhas.html#local";
-        frame.className = "choiceFrame";
-        edit("Simulação local • sem envio", "", () => {}, "Fechar");
-        $("form").prepend(frame);
-        frame.onload = async () => {
-          const photos = {};
-          for (const id of new Set(
-            doc.lines.flatMap((l) => l.options.flatMap((o) => o.photos)),
-          )) {
-            try {
-              photos[id] = await productImage(await readPhoto(id), true);
-            } catch {}
-          }
-          frame.contentWindow.postMessage({ doc, photos }, location.origin);
-        };
+        localChoice(doc);
         return false;
       }
       if (
         box.pending ||
         busy ||
-        l.items.some((i) =>
-          [i, ...usableVariants(i)].some((o) => o.pendingPhotos?.length),
-        )
+        (!deal &&
+          l.items.some((i) =>
+            [i, ...usableVariants(i)].some((o) => o.pendingPhotos?.length),
+          ))
       ) {
         notify("Sincronize dados e fotos antes de enviar.");
         return false;
       }
       const { secret, fingerprint } = await makeToken();
       try {
+        if (
+          deal &&
+          (await choicesAdmin("list")).some(
+            (r) =>
+              r.snapshot.dealId === deal.id &&
+              !r.revoked_at &&
+              (r.accepted_at || Date.parse(r.expires_at) > Date.now()),
+          )
+        ) {
+          notify(
+            "Já há um link. Confira Escolhas das famílias e revogue o anterior antes de substituir.",
+          );
+          return false;
+        }
         const r = await choicesAdmin("issue", {
           hash: fingerprint,
           doc,
@@ -160,7 +545,7 @@ function makeFamily() {
         modal.close();
         edit(
           "Orçamento individual • " + money(doc.sale),
-          `<p>${esc(client.name)} · válido até ${date(r.expires_at)}. Copie agora. Para substituir, revogue o anterior.</p><input readonly id=familyURL value="${esc(url)}"><button type=button id=copyChoice>Copiar link</button><a rel=noreferrer target=_blank href="${esc(whats(client.whatsapp || client.phone, "Confira as opções do seu orçamento MilleStore Kids " + url))}">Enviar pelo WhatsApp</a>`,
+          `<p>${esc(client.name)} · válido até ${date(r.expires_at)}. Copie agora. Para substituir, revogue o anterior.</p><input readonly id=familyURL value="${esc(url)}"><button type=button id=copyChoice>Copiar link</button><a rel=noreferrer target=_blank href="${esc(whats(client.whatsapp || client.phone, "Confira e aprove seu orçamento MilleBox. Pagamento manual após confirmação. " + url))}">Enviar pelo WhatsApp</a>`,
           () => {},
           "Concluir",
         );
@@ -201,10 +586,59 @@ function choiceLines(r) {
     }),
   );
 }
+function matchesSent(original, d) {
+  return (
+    original.lines.length === d.lines.length &&
+    original.lines.every((l, i) => {
+      const x = d.lines[i],
+        o = x.options[0];
+      return (
+        x.options.length === 1 &&
+        o.vendor === l.id &&
+        o.name === l.name &&
+        x.qty === l.qty &&
+        o.cost * l.qty === l.cost
+      );
+    })
+  );
+}
 function convertChoice(r) {
   if (s.deals.some((d) => d.id === r.id)) return;
   if (failed || conflict || localStorage.getItem(key) !== raw) throw Error();
   const d = r.snapshot;
+  if (d.dealId) {
+    const original = find(s.deals, d.dealId);
+    if (original?.choiceId === r.id) return;
+    if (
+      !original ||
+      (d.flexible
+        ? original.sale !== d.sale ||
+          !r.response.picks ||
+          !matchesSent(original, d)
+        : original.sale !== r.response.sale ||
+          original.cost !== r.response.cost)
+    )
+      throw Error();
+    if (stage(original) >= 2) return;
+    if (d.flexible) {
+      const lines = choiceLines(r);
+      if (!lines.length) throw Error();
+      original.sentQuote = structuredClone(original);
+      original.lines = lines.map((line) => ({
+        ...original.sentQuote.lines[Number(line.id)],
+        qty: line.qty,
+        cost: line.cost,
+      }));
+      original.sale = r.response.sale;
+      original.cost = r.response.cost;
+    }
+    if (d.flexible && original.actual !== undefined) delete original.actual;
+    original.choice = r.response;
+    original.choiceId = r.id;
+    original.state = stages[2];
+    save("Orçamento aprovado • aguardando pagamento manual");
+    return;
+  }
   s.deals.unshift({
     id: r.id,
     name: d.school + " · " + d.group,
@@ -214,9 +648,22 @@ function convertChoice(r) {
     lines: choiceLines(r),
     cost: r.response.cost,
     sale: r.response.sale,
-    state: stages[3],
+    state: d.flexible ? stages[2] : stages[3],
     time: Date.now(),
     choice: r.response,
+    ...(d.flexible
+      ? {
+          sentQuote: {
+            student: d.person,
+            name: d.school,
+            list: d.list,
+            state: stages[0],
+            time: Date.parse(r.created_at),
+            sale: d.sale,
+            lines: choiceLines({ snapshot: d }),
+          },
+        }
+      : {}),
   });
   save("Pedido individual confirmado");
 }
@@ -229,7 +676,7 @@ async function familyOrders() {
       const d = r.snapshot,
         t = r.response;
       return `<article><strong>${esc(d.person)} · ${esc(d.school)} · ${esc(d.group)}</strong><p>${esc(r.id.slice(0, 8))} · ${choiceStages[r.status]} · ${date(r.accepted_at || r.created_at)} · ${r.revoked_at ? "Link revogado" : "Validade " + date(r.expires_at)}</p>
- <details><summary>Revisar materiais · ${money(t?.sale ?? d.sale)}</summary>${choiceLines(
+ ${approvalReport(r)}<details><summary>Revisar materiais · ${money(t?.sale ?? d.sale)}</summary>${choiceLines(
    r,
  )
    .map(
@@ -239,7 +686,7 @@ async function familyOrders() {
    .join("")}
  ${t ? `<p>Observações • ${esc(t.note)}</p>Custo ${money(t.cost)} · Ajustes ${money(t.adjust)} · Venda ${money(t.sale)} · Margem ${(((t.sale - t.cost) * 100) / t.sale).toFixed(2)}%` : ""}</details>
  <div class=bar>${!r.revoked_at ? '<button type=button class=danger data-revoke-choice="' + n + '">Revogar link</button>' : ""}
- ${r.status >= 3 && r.status < 6 ? '<button type=button data-step="' + n + '">' + ["Iniciar revisão", "Disponibilidade revisada", "Confirmar pedido"][r.status - 3] + "</button>" : r.status === 6 && !find(s.deals, r.id) ? '<button type=button data-step="' + n + '">Importar pedido confirmado</button>' : ""}</div></article>`;
+ ${r.status >= 3 && r.status < 6 ? '<button type=button data-step="' + n + '">' + ["Iniciar revisão", "Disponibilidade revisada", "Confirmar pedido"][r.status - 3] + "</button>" : r.status === 6 && !s.deals.some((x) => x.id === r.id || x.choiceId === r.id) ? '<button type=button data-step="' + n + '">Importar pedido confirmado</button>' : ""}</div></article>`;
     })
     .join("");
   edit(
@@ -272,6 +719,25 @@ async function familyOrders() {
           box.pending)
       )
         return notify("Confira a autorização e a sincronização.");
+      if (
+        !revoke &&
+        r.status >= 5 &&
+        r.snapshot.dealId &&
+        r.snapshot.flexible
+      ) {
+        const target = find(s.deals, r.snapshot.dealId);
+        if (
+          !target ||
+          stage(target) >= 2 ||
+          !matchesSent(target, r.snapshot) ||
+          target.sale !== r.snapshot.sale
+        ) {
+          notify(
+            "O orçamento mudou. Confira o pedido e a sincronização antes de confirmar.",
+          );
+          return;
+        }
+      }
       b.disabled = true;
       try {
         if (revoke || r.status < 6)

@@ -311,7 +311,7 @@ async function family(action, id) {
         name: l.name,
         list: l.id,
         student: p.name,
-        lines: a.lines,
+        ...quoteTerms(a), lines: a.lines,
         cost,
         sale,
         state: stages[0],
