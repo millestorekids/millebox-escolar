@@ -238,3 +238,9 @@ python tests/saas.py
 node tests/saas.mjs
 python tests/empresas.py
 ```
+
+### Orçamento parcial personalizado para a família
+
+Em Orçamentos → Personalizar para família, o cenário atual (fornecedor ou Mix) define os itens com preço válido. Confira o total e expanda a relação de itens excluídos antes de emitir o link. O orçamento parcial indica a cobertura à família sem enviar os nomes dos materiais excluídos. Os custos fixos, a logística e os descontos continuam no cálculo. A lista permanece intacta. Uma cotação posterior exige um novo link para incluir os novos materiais. O pedido usa somente as escolhas aprovadas.
+
+Sem migração adicional. Para testar em ambiente isolado, gere o build de Preview e rode `python tests/family_partial.py` com Playwright, Chromium e PGlite disponíveis. Para reverter, restaure o deploy anterior na Vercel. Links emitidos permanecem no formato das migrações 005 e 009.

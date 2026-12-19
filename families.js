@@ -7,15 +7,26 @@ const choiceStages = [
   "Aguardando confirmação do pedido",
   "Pedido confirmado",
 ];
+function familyPlan(l) {
+  const { lines } = calc().a;
+  const items = [], omitted = [];
+  l.items.forEach((item, index) => {
+    const line = lines[index];
+    (line?.cost > 0 && Number.isSafeInteger(line.cost) ? items : omitted).push(item);
+  });
+  // Recalcular o cenário após o filtro mantém índices, fretes e descontos alinhados.
+  return { items, omitted, ...calc(items) };
+}
 function choiceSnapshot(l, customer) {
-  const { a, sale } = calc(),
+  const { items, omitted, a, sale } = familyPlan(l),
     f = l.finance;
-  if (!a.valid || sale <= 0 || a.lines.some((row) => !row.cost))
-    throw Error("Complete as cotações e custos antes de enviar.");
+  if (!items.length) throw Error("É preciso ao menos um item com cotação válida.");
+  if (!a.valid || !Number.isSafeInteger(sale) || sale <= 0)
+    throw Error("Revise a entrega, a retirada e os custos antes de enviar.");
   const vendors = {},
     ps = comparisonStores(),
     margin = Number(f.margin || 0);
-  const lines = l.items.map((i, index) => {
+  const lines = items.map((i, index) => {
     const chosen = a.lines[index];
     const matches = (v) =>
       v.vendor === chosen.id &&
@@ -31,6 +42,7 @@ function choiceSnapshot(l, customer) {
             },
           ]
     )
+      .filter((v) => Number.isSafeInteger(v.cost) && v.cost > 0)
       .filter((v) => !l.budgetStore || variantStore(v) === l.budgetStore)
       .map((v) => {
         const vendor = variantStore(v),
@@ -66,6 +78,9 @@ function choiceSnapshot(l, customer) {
   return {
     list: l.id,
     ...customer,
+    ...(omitted.length ? {
+      group: [customer.group, "Orçamento parcial · " + items.length + " de " + l.items.length + " itens"].filter(Boolean).join(" · "),
+    } : {}),
     lines,
     initial,
     vendors,
@@ -447,6 +462,17 @@ function makeFamily(deal) {
   if (!l && !deal) return;
   if (!deal && !s.clients.length)
     return notify("Cadastre o responsável em Clientes.");
+  const token = box.token;
+  let summary = "";
+  if (!deal) {
+    const { items, omitted, sale } = familyPlan(l);
+    if (!items.length) return notify("É preciso ao menos um item com cotação válida.");
+    if (omitted.length)
+      summary = `<p><strong>Orçamento parcial · ${items.length} de ${l.items.length} itens · ${money(sale)}</strong></p>
+        <details><summary>Fora do total · ${omitted.length} sem cotação válida neste cenário</summary>
+        ${omitted.map(i => "<p>" + esc(i.qty + " × " + i.name) + "</p>").join("")}</details>
+        <p>A família verá apenas os itens cotados. A lista original será preservada.</p>`;
+  }
   const formBody = deal
     ? "<p>" +
       esc(deal.student) +
@@ -456,7 +482,7 @@ function makeFamily(deal) {
       esc(proposalText(deal)).replaceAll("\n", "<br>") +
       "</p></details>" +
       field("days", "Validade em dias", 7, "number", "required min=1 max=30")
-    : select("client", "Responsável", s.clients) +
+    : summary + select("client", "Responsável", s.clients) +
       field(
         "school",
         "Escola",
@@ -480,7 +506,7 @@ function makeFamily(deal) {
       if (
         (deal
           ? find(s.deals, deal.id) !== deal || stage(deal) >= 2
-          : l !== list()) ||
+          : l !== list() || token !== box.token) ||
         conflict ||
         failed
       ) {
@@ -509,12 +535,17 @@ function makeFamily(deal) {
         localChoice(doc);
         return false;
       }
+      const sentPhotos = new Set(
+        doc.lines.flatMap((line) => line.options.flatMap((v) => v.photos)),
+      );
       if (
         box.pending ||
         busy ||
-        (!deal &&
+        (!deal && sentPhotos.size &&
           l.items.some((i) =>
-            [i, ...usableVariants(i)].some((o) => o.pendingPhotos?.length),
+            [i, ...variants(i)].some((o) =>
+              o.pendingPhotos?.some((id) => sentPhotos.has(id)),
+            ),
           ))
       ) {
         notify("Sincronize dados e fotos antes de enviar.");
