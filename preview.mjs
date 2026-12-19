@@ -58,6 +58,8 @@ client.biPreview = !client.syncEnabled && process.env.VERCEL_ENV==="preview" && 
 client.buyerPreview = !client.syncEnabled && process.env.VERCEL_ENV==="preview" && process.env.VERCEL_GIT_COMMIT_REF==="feature/v34-agente";
 client.saasCloud = client.saasPreview && !!process.env.MB_TEST_URL && process.env.MB_SAAS_RELEASE==="pilot-010";
 client.companyPilotLink = production;
+client.quoteControls = (production && process.env.MB_QUOTE_RELEASE==="quotes-012") || (!production && process.env.VERCEL_GIT_COMMIT_REF==="feature/v402-orcamentos");
+if(client.quoteControls && !client.syncEnabled) {client.budgetDemo = true;client.flexible=true;}
 const config = "window.milleboxTest=" + JSON.stringify(client);
 const assets = [
   "style.css",
@@ -77,6 +79,7 @@ const assets = [
   "product-image.js",
   "variants.js",
   "families.js",
+  "quote-controls.js",
   "bank.js",
   "smart.js",
   "purchases.js",

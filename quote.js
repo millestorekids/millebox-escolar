@@ -101,6 +101,7 @@ function record(i, k, value) {
   delete d.reused;
   delete d.request;
   d.updated = Date.now();
+  markQuotes();
   save();
   const root = document.querySelector('[data-item="' + i.id + '"]');
   root.querySelector(".sum").textContent = lineTotal(i);
