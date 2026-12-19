@@ -76,7 +76,11 @@ async function prepareWorkspace() {
   key = orgKey(tenant?.id || "personal");
   ({ raw, box } = loadLocal());
   if (box.owner && box.owner !== owner) throw Error();
-  if (orgOnline && tenant && (!raw || !box.pending)) {
+  if (
+    orgOnline &&
+    tenant &&
+    (!raw || (!box.pending && box.revision <= tenant.revision))
+  ) {
     box.data = validate(tenant.payload || fresh());
     box.revision = tenant.revision;
     box.pending = false;
@@ -106,14 +110,18 @@ async function mountCompanies() {
     "Operação recusada. Confira acesso, conexão, nome único e limites do piloto.";
   root.style.overflowWrap = "anywhere";
   try {
+    const permissions = orgOnline
+      ? await orgCall("capabilities")
+      : { version: 10, create: true };
+    if (permissions.version !== 10) throw Error();
     const rows = await orgCall("list");
     if (!root.isConnected) return;
     root.innerHTML =
       panel(
-        orgOnline ? "Piloto · publicação manual" : "Simulação neste navegador",
-        `<p>Use dados fictícios. ${orgOnline ? "Somente os registros publicados são compartilhados. Arquivos permanecem locais." : "Empresas e equipe ficam neste dispositivo. Os perfis simulados não concedem acesso real."}</p>
+        orgOnline ? "Empresas compartilhadas" : "Simulação neste navegador",
+        `<p>${orgOnline ? "Abra uma empresa para trabalhar. Publique as revisões nesta tela. Arquivos e fotos permanecem locais. Compartilhe somente com pessoas autorizadas. Seu UUID para receber acesso é " + esc(session.user.id) : "Use dados fictícios. Empresas e equipe ficam neste dispositivo. Os perfis simulados não concedem acesso real."}</p>
  <p>Agora em <strong>${esc(tenant?.name || "Rascunho pessoal")}</strong></p>
- <div class=bar>${rows.filter((r) => r.role === "owner").length < 5 ? btn("create", "＋ Nova empresa", "", "") : "Limite de 5 empresas"}${tenant ? btn("open", "Rascunho pessoal") : ""}</div>`,
+ <div class=bar>${!permissions.create ? "A criação de empresas é reservada aos gestores." : rows.filter((r) => r.role === "owner").length < 5 ? btn("create", "＋ Nova empresa", "", "") : "Limite de 5 empresas"}${tenant ? btn("open", "Rascunho pessoal") : ""}</div>`,
       ) +
       rows
         .map((r) => {
@@ -160,7 +168,14 @@ async function mountCompanies() {
           return;
         }
         if (op === "publish") {
-          if (!orgOnline || !tenant || tenant.id !== id || key !== orgKey(id)) throw Error();
+          if (!orgOnline || !tenant || tenant.id !== id || key !== orgKey(id))
+            throw Error();
+          if (
+            !confirm(
+              "Publicar todos os registros desta empresa para os editores autorizados?",
+            )
+          )
+            return;
           const snapshot = raw;
           if (failed || snapshot !== localStorage.getItem(key)) throw Error();
           const result = await orgCall(op, {
@@ -168,7 +183,8 @@ async function mountCompanies() {
             revision: box.revision,
             payload: validate(s),
           });
-          if (raw !== snapshot || localStorage.getItem(key) !== snapshot) throw Error();
+          if (raw !== snapshot || localStorage.getItem(key) !== snapshot)
+            throw Error();
           box.revision = result.revision;
           box.pending = false;
           persist();
@@ -244,6 +260,8 @@ async function mountCompanies() {
       }
     };
   } catch {
-    root.textContent = warning;
+    root.textContent = orgOnline
+      ? "Serviço multiempresa indisponível. Confira a migração 010 e a conexão. A operação principal continua separada."
+      : warning;
   }
 }

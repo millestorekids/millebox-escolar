@@ -1,6 +1,9 @@
 -- Piloto V4.0. Nenhuma alteração nas bases, gestores ou políticas anteriores.
 begin;
 set local lock_timeout='3s';
+do $$begin
+ if not exists(select 1 from millebox_portal.managers) then raise exception 'Sem gestores na 002';end if;
+end $$;
 create schema mb_saas;
 revoke all on schema mb_saas from public,anon,authenticated;
 create table mb_saas.companies(
@@ -30,6 +33,9 @@ declare actor uuid:=auth.uid(); c mb_saas.companies; target uuid; level_name tex
  label text:=btrim(params->>'name'); result jsonb; doc jsonb:=params->'payload';
 begin
  if actor is null then raise insufficient_privilege;end if;
+ if op='capabilities' then
+ return jsonb_build_object('version',10,'create',exists(select from millebox_portal.managers where user_id=actor));
+ end if;
  if op='list' then
  select coalesce(jsonb_agg(jsonb_build_object('id',x.id,'name',x.name,'revision',x.revision,
  'role',case when x.owner_id=actor then 'owner' else m.access end,
@@ -40,6 +46,7 @@ begin
  where x.owner_id=actor or m.member=actor;
  return result;
  elsif op='create' then
+ if not exists(select from millebox_portal.managers where user_id=actor) then raise insufficient_privilege;end if;
  perform pg_advisory_xact_lock(hashtext(actor::text));
  if (select count(*) from mb_saas.companies where owner_id=actor)>=5 then raise exception 'Limite do piloto';end if;
  insert into mb_saas.companies(owner_id,name) values(actor,label) returning * into c;
@@ -80,3 +87,4 @@ revoke all on function public.mb_workspace(text,jsonb) from public,anon;
 grant execute on function public.mb_workspace(text,jsonb) to authenticated;
 notify pgrst,'reload schema';
 commit;
+select 'INSTALADA' as estado_010,count(*) as gestores from millebox_portal.managers;

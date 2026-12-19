@@ -8,6 +8,9 @@ const [a, b, c] = Array.from({ length: 3 }, () => crypto.randomUUID());
 await db.exec(`create role anon; create role authenticated;create schema auth;create table auth.users(id uuid primary key);
 insert into auth.users values ('${a}'),('${b}'),('${c}');
 create function auth.uid() returns uuid language sql as $$select current_setting('app.uid')::uuid$$;
+create schema millebox_portal;
+create table millebox_portal.managers(user_id uuid primary key);
+insert into millebox_portal.managers values ('${a}');
 grant usage on schema auth to authenticated;`);
 await db.exec(fs.readFileSync("migrations/001_millebox_versions.sql", "utf8"));
 await db.exec(fs.readFileSync("migrations/010_saas.sql", "utf8"));
@@ -24,6 +27,22 @@ const call = async (op, p = {}) =>
       JSON.stringify(p),
     ])
   ).rows[0].x;
+if (process.argv.includes("--bridge")) {
+  const { createInterface } = await import("node:readline");
+  console.log(JSON.stringify([a, b, c]));
+  for await (const line of createInterface({ input: process.stdin })) {
+    const { who, op, params } = JSON.parse(line);
+    try {
+      assert([a, b, c].includes(who));
+      await user(who);
+      console.log(JSON.stringify({ data: await call(op, params) }));
+    } catch {
+      console.log(JSON.stringify({ error: true }));
+    }
+  }
+  await db.close();
+  process.exit(0);
+}
 await user(null);
 await assert.rejects(call("list"));
 await user(a);
@@ -46,6 +65,8 @@ await assert.rejects(call("publish", { id, revision: 0, payload }));
 await assert.rejects(call("grant", { id, member: a, access: "editor" }));
 await user(b);
 assert.deepEqual(await call("list"), []);
+assert.equal((await call("capabilities")).create, false);
+await assert.rejects(call("create", { name: "Sem acesso" }));
 await assert.rejects(db.query("select * from mb_saas.companies"));
 await assert.rejects(call("read", { id }));
 await user(a);

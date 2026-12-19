@@ -132,6 +132,10 @@ writeFileSync("dist/sw.js", worker);
 if (production) {
   const pilot = {url: client.url, key: client.key, syncEnabled: false,
     saasPreview: true, saasCloud: false, companyPilotLocal: true};
+  const shared = {...pilot, companyPilotLocal:false, saasCloud:true};
+  writeFileSync("dist/equipes-config.js", "window.milleboxTest=" + JSON.stringify(shared));
+  writeFileSync("dist/equipes.html", html.replace('src="config.js?', 'src="equipes-config.js?')
+    .replace('<meta charset="utf-8" />', `<meta charset="utf-8" /><meta http-equiv="Content-Security-Policy" content="script-src 'self'; object-src 'none'; base-uri 'none'; frame-src 'none'; form-action 'self'; img-src 'self' blob: data: ${client.url}; connect-src 'self' ${client.url}">`));
   writeFileSync("dist/empresas-config.js", "window.milleboxTest=" + JSON.stringify(pilot));
   writeFileSync("dist/empresas.html", html.replace('src="config.js?', 'src="empresas-config.js?'));
 }
