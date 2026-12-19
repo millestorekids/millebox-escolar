@@ -44,11 +44,15 @@ client.schoolPilot = process.env.VERCEL_ENV === "preview" &&
   !client.syncEnabled;
 client.schoolsEnabled = client.schoolPilot ||
   (client.syncEnabled && process.env.MB_SCHOOL_RELEASE === "schools-007");
+client.shopReadOnly = !client.syncEnabled && process.env.VERCEL_ENV === "preview" &&
+  process.env.VERCEL_GIT_COMMIT_REF === "feature/v32-loja";
+client.shopEnabled = client.syncEnabled && process.env.MB_SHOP_RELEASE === "shop-008";
 client.quotePreview = !client.syncEnabled && process.env.VERCEL_ENV==="preview" && process.env.VERCEL_GIT_COMMIT_REF==="feature/v311-interativo";
 client.flexible = client.quotePreview || (client.choicesEnabled && process.env.MB_FLEX_RELEASE==="flex-009");
 client.budgetDemo = !client.syncEnabled && process.env.VERCEL_ENV === "preview" && process.env.VERCEL_GIT_COMMIT_REF === "fix/orcamento-aluno";
 client.mapReadOnly = !client.syncEnabled && process.env.VERCEL_ENV === "preview" && process.env.VERCEL_GIT_COMMIT_REF === "fix/mapa-fornecedores";
 client.teamSync = client.syncEnabled && process.env.MB_TEAM_SYNC === "006";
+client.biPreview = !client.syncEnabled && process.env.VERCEL_ENV==="preview" && process.env.VERCEL_GIT_COMMIT_REF==="feature/v33-bi";
 const config = "window.milleboxTest=" + JSON.stringify(client);
 const assets = [
   "style.css",
@@ -72,10 +76,12 @@ const assets = [
   "smart.js",
   "purchases.js",
   "messages.js",
+  "bi.js",
   "start.js",
   "prices.js",
   "requests.js",
   "parents.js",
+  "shop.js", "shop-local.js", "loja.html", "loja.js", "loja.css",
   "schools.js", "escola.html", "escola.js",
   "escolhas.html",
   "escolhas.js",
@@ -105,6 +111,8 @@ mkdirSync("dist", { recursive: true });
 for (const file of assets) copyFileSync(file, "dist/" + file);
 if (!production && !client.syncEnabled && process.env.VERCEL_GIT_COMMIT_REF === "feature/variacao-principal")
   copyFileSync("tests/cadernos.json", "dist/cadernos.json");
+if (!production && !client.syncEnabled && process.env.VERCEL_GIT_COMMIT_REF === "feature/v32-loja")
+  copyFileSync("tests/smart.json", "dist/kit-teste.json");
 writeFileSync("dist/config.js", config);
 writeFileSync("dist/index.html", html);
 writeFileSync(

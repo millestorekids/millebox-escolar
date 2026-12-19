@@ -29,6 +29,7 @@ const pages = [
   "Mapa comparativo",
   "Solicitações dos Pais",
   "Banco de preços",
+  "Inteligência comercial",
 ];
 const paths = [
   "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",
@@ -45,6 +46,7 @@ const paths = [
   "M3 4h18v16H3zM3 10h18M10 4v16",
   "M3 5h18v14H3zM3 6l9 7 9-7",
   "M3 3v18h18M6 16l5-6 4 3 6-8M16 5h5v5",
+  "M3 3v18h18M6 15l5-6 4 3 6-8M16 4h5v5",
 ];
 const icon = (n) =>
   `<svg width="21" height="21" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" fill="none" aria-hidden="true"><path d="${paths[n]}"/></svg>`;
@@ -110,7 +112,7 @@ function render() {
   $("heading").textContent = pages[page];
   $("nav").innerHTML =
     `<div class=logo><b>✦</b> MilleBox <em>Escolar</em></div>` +
-    [0, 1, 2, 11, 13, 3, 4, 5, 12, 6, 7, 8, 9, 10]
+    [0, 1, 2, 11, 13, 3, 4, 5, 12, 6, 7, 8, 14, 9, 10]
       .map((n) =>
         button(icon(n) + pages[n], "go:" + n, n === page ? "active" : ""),
       )
@@ -131,11 +133,13 @@ function render() {
     () => (aiOnly && window.milleboxTest.mapReadOnly ? button("Conferir mapa da nuvem", "cloudMap") : "") + compare(),
     parentScreen,
     priceBank,
+    biScreen,
   ][page]();
   if (page === 10) {
     showConflict();
   }
   if (page === 12) refreshParents();
+  if (page === 14) mountBI();
   if (page === 2) focusPrice();
   status();
 }

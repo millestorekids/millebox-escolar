@@ -117,8 +117,18 @@ Em Cotações → Fotos e variações, use **Definir como principal**. O destaqu
 
 Homologação sem dados reais em perfil limpo do Preview. Restaure somente ali tests/cadernos.json, depois escolha Caderno capa dura e confira R$ 46,50 de custo e R$ 60,45 de venda. Execute node preview.mjs e python tests/primary.py. Sem migração SQL. Para voltar à interface anterior, retorne ao deployment anterior, preservando os dados.
 
+## V3.2 • Loja virtual em Preview
+Use dados fictícios em perfil separado. Em Configurações, restaure tests/smart.json em uma sessão vazia do Preview da loja. Em Orçamentos, selecione a lista, abra Loja virtual e Preparar kit. Confira escola, série, turma, ano, WhatsApp comercial, materiais e preços. Fotos exigem seleção explícita. A principal disponível é a opção inicial, seguida das alternativas. Sem principal válida, revise itens ausentes antes de publicar. Republicar substitui a oferta, sem mudar pedidos anteriores.
+
+Reabra Loja virtual e use Abrir loja em outra aba do mesmo navegador. Monte um kit por solicitação, escolha retirada ou entrega, revise e envie. A ação de WhatsApp é opcional e abre uma conversa para revisão. Não dispare mensagens de teste a terceiros. Reabra o painel, confira estoque e custos, depois crie o pedido aguardando pagamento. Custos internos são os materiais brutos. Fretes, mínimos e descontos da loja precisam de conferência manual. A equipe combina o endereço depois.
+
+A homologação é local e usa armazenamento do navegador. Não compartilhe o link de testes nem use dados reais. Execute node preview.mjs e python tests/shop.py com Playwright e Chromium. Teste migrations/008_shop.sql apenas em banco descartável via node tests/shop.mjs com PGlite. Sem ativação em produção. Antes da etapa integrada, revisar limites de tráfego, retenção LGPD, idempotência entre operadores e fotos. Para rollback pause as ofertas antes de desligar MB_SHOP_RELEASE e restaure o deployment anterior, preservando pedidos. Desativar a interface não remove as RPCs.
 **Produto original.** Em Fotos e variações, cada cotação original válida e positiva também pode ser definida como principal. A escolha referencia a oferta do fornecedor sem duplicá-la. O preço atualizado vale para novos orçamentos. Se a oferta selecionada ficar inválida, revise a escolha. A descrição e a marca podem aparecer para a família, as observações ficam no painel interno. Com variações cadastradas, Voltar ao menor preço recupera a comparação automática das variações. Não há migração SQL.
 
+### V3.2 • Consultar uma lista real sem restauração
+No Preview da branch feature/v32-loja, sem MB_TEST_URL, autentique-se com a conta que gravou a cotação em produção. Em Orçamentos → Loja virtual → Usar lista da nuvem, confira a revisão e a hora de São Paulo. Selecione a lista e prepare o kit. A leitura autenticada usa RLS, filtra pelo próprio usuário e projeta listas, escolas e fornecedores da revisão mais recente. O app não substitui a base local. Somente fotos marcadas para o kit são consultadas no bucket privado. A oferta original principal entra antes das variações e recebe o acréscimo da lista.
+
+Use uma janela privada e dados fictícios de contato. Não compartilhe a URL local. Ao exibir o kit, o navegador armazena materiais, fotos selecionadas, preços, custos e identificação dos fornecedores para o teste administrativo. A vitrine omite os custos e fornecedores. Reabrir a consulta atualiza a leitura. Recrie o kit se a cotação mudar. A loja e os pedidos ficam nesse perfil. Feche todas as janelas privadas ao concluir. Sem aplicação da 008 ou ativação da sincronização. Para retirar a leitura, volte ao Preview anterior. Teste com VERCEL_ENV=preview VERCEL_GIT_COMMIT_REF=feature/v32-loja node preview.mjs e python tests/shop_read.py (Supabase interceptado em Chromium).
 ### Mapa e Financeiro por fornecedor
 Cada coluna compara todos os materiais da loja e soma preço × quantidade. Sem principal manual, vale a variação válida mais barata da loja ou, na ausência de variações válidas, sua oferta original válida. Confira os itens sem oferta antes de comparar totais parciais.
 
@@ -128,6 +138,10 @@ Em **Usar no orçamento e no Financeiro**, selecione uma loja ou o Mix. Trocar d
 
 No Preview de fix/mapa-fornecedores, abra Mapa comparativo → Conferir mapa da nuvem. A consulta autenticada GET lê listas e fornecedores da última revisão da conta. As simulações são descartadas ao fechar. Para testar, execute `VERCEL_ENV=preview VERCEL_GIT_COMMIT_REF=fix/mapa-fornecedores node preview.mjs`, depois `python tests/map.py` e `python tests/mix.py` com dados simulados. Sem migração SQL. Para reverter, restaure o deployment anterior. Essa versão anterior não interpreta as novas escolhas por loja. Confira a composição antes de gerar novos orçamentos após rollback.
 
+### V3.2 com o mapa por fornecedor
+Na homologação, abra Orçamentos → Loja virtual → Usar lista da nuvem. No Mix, cada material inicia na oferta do fornecedor escolhido ou na menor oferta válida da linha em modo automático. Para loja única, as opções são restritas à loja selecionada. Confira produtos sem oferta e preços de venda antes de exibir o kit. O teste da vitrine e a conversão em pedido usam o mesmo perfil privado. Não execute a migração 008 nesta etapa.
+
+Para validar os dois cenários com a nuvem simulada, execute também `SHOP_SCENARIO=single python tests/shop_read.py` e `SHOP_SCENARIO=mix python tests/shop_read.py` no build de Preview da loja.
 ### Orçamento por aluno e mínimo do distribuidor
 
 O mínimo é informativo nos novos orçamentos e links. Em Pedidos → Compras consolidadas, selecione pedidos confirmados para conferir o subtotal bruto por fornecedor e quanto falta para o mínimo cadastrado. Essa consulta não soma automaticamente todos os pedidos da base. Links anteriores mantêm as condições originais.
@@ -157,3 +171,25 @@ Use **somente** `migrations/009_homologacao.sql` no SQL Editor do projeto com as
 Em Orçamentos, use Gerar link de teste e escolha um orçamento de teste. O link expira em 24 horas. O teste guarda linhas, condições, custos e respostas na tabela do piloto. O aplicativo remove nome, cliente, identificadores da lista e do orçamento. Confira se os materiais não contêm dados pessoais. No celular use somente observações fictícias. Confira a aprovação em Retornos de teste. A opção Excluir teste apaga a cópia e invalida o link. A expiração por si só não apaga o registro. Nenhum pedido ou pagamento real é gerado.
 
 Para validar, execute o build do Preview e tests/flex.py com Playwright, Chromium e PGlite disponível para Node. Para desativar, exclua as cópias no Preview, volte ao deployment anterior e retire as permissões de execução das funções públicas mb_pilot009(text,text,jsonb) para anon e mb_pilot009_admin(text,jsonb) para authenticated. Não altere as funções mb_choices.
+
+### Loja Virtual após a V3.1.1
+
+No Preview da loja, use Orçamentos → Loja virtual → Usar lista da nuvem. A leitura utiliza a conta autenticada. Abra a vitrine em outra aba do mesmo perfil privado e preencha contatos fictícios. A solicitação e o pedido da loja ficam nesse perfil durante a simulação. A aprovação do orçamento interativo permanece no fluxo de Escolhas das famílias. A migração 008 não é necessária para este Preview.
+
+### V3.3 — Inteligência comercial
+
+Acesse Inteligência comercial no painel ou em Mais no celular. O Preview exclusivo da branch feature/v33-bi consulta a última revisão do usuário autenticado com filtro de proprietário, RLS e GET sem cache. A revisão e o horário aparecem no topo. A consulta lê listas, escolas, fornecedores, histórico e negócios em memória. Não grava no Supabase nem restaura a base no navegador. Atualizar faz nova consulta e limpa os filtros. Use um aparelho privado e proteja o CSV baixado. A exportação contém indicadores, filtros e tabelas, sem contatos de famílias.
+
+Para conferir, selecione todas as datas e compare Faturamento e Lucro estimado com o Financeiro da mesma revisão. Vendas usam estágios Confirmado até Entregue. Os filtros usam a data de criação em São Paulo e o status atual. O lucro realizado considera apenas entregas com custo real. A contribuição é uma estimativa que trata o custo previsto como variável e deduz taxas percentuais adicionais. Evite contar taxas em duplicidade. A conversão exclui cancelamentos e a Loja Virtual. Mede a proporção de registros que chegaram pelo menos a Aguardando pagamento, sem reconstruir um histórico de etapas. Pedidos importados sem proposta anterior podem elevar a taxa.
+
+A classificação por composição usa fornecedores efetivamente presentes nas linhas. Pedidos de uma loja entram nessa loja, mesmo quando originados no Mix. Pedidos com várias lojas entram no Mix. O ranking de fornecedores soma apenas os custos brutos de suas linhas. A seção Fornecedor ou Mix usa as cotações válidas de hoje e considera escola e série. As demais vendas seguem os filtros do período. O histórico de preços compara registros datados do Banco de preços por produto e fornecedor. Capital a cobrir é o custo previsto de compras confirmadas menos os recebimentos registrados nesses pedidos, com piso zero. A demanda potencial pondera o custo das propostas abertas pela conversão observada. Não considera saldo bancário, prazos ou sazonalidade.
+
+A análise opcional do Gemini usa a função Vercel api/bi.js. Configure GEMINI_API_KEY como segredo exclusivo do servidor e MB_BI_USER_IDS com os UUIDs de usuários autorizados separados por vírgula no ambiente Preview da branch. MB_BI_MODEL é opcional. Faça redeploy após configurar. O servidor verifica a sessão no Supabase e a lista de acesso. Só aceita os doze totais inteiros definidos em api/bi.js. A consulta ao modelo só ocorre ao clicar, pode ter custo e possui intervalo de 15 segundos por usuário por instância. As recomendações locais independem das credenciais. Não reutilize a chave pública do Supabase como chave Gemini.
+
+Validação com Node e Chromium
+```sh
+VERCEL_ENV=preview VERCEL_GIT_COMMIT_REF=feature/v33-bi node preview.mjs
+node tests/bi.mjs
+python tests/bi.py
+```
+Sem migração para BI. Rollback pelo deployment anterior. A branch usa como base a V3.2 do PR 22. Verifique a integração desse PR e o deployment efetivo da loja antes de promover a V3.3.

@@ -8,7 +8,7 @@ const variants = (i) => i.variants || [];
 const labelOption = (v) =>
   [v.name, v.brand, v.model, v.color, v.theme].filter(Boolean).join(" · ");
 const unassigned = { id: "_variant", name: "Variações sem fornecedor" };
-function usableVariants(i) {
+function usableVariants(i, vendors = stores(), source = list()) {
   return variants(i).filter(
     (v) =>
       v.active &&
@@ -20,17 +20,17 @@ function usableVariants(i) {
       ) &&
       v.cost > 0 &&
       (!v.valid || v.valid >= spToday()) &&
-      (!v.supplier || find(stores(), v.supplier)) &&
+      (!v.supplier || find(vendors, v.supplier)) &&
       (!v.request ||
-        list().portalQuotes?.some((q) => q.id === "portal_" + v.request)),
+        source?.portalQuotes?.some((q) => q.id === "portal_" + v.request)),
   );
 }
 function variantStore(v) {
   return v.request ? "portal_" + v.request : v.supplier || unassigned.id;
 }
 // A referência acompanha o preço da oferta, sem copiar custos ou observações privadas.
-function originalOffers(i) {
-  return offers(i)
+function originalOffers(i, vendors = comparisonStores()) {
+  return offers(i, vendors)
     .filter(
       (p) =>
         cents(i.prices[p.id]) > 0 &&
@@ -69,8 +69,8 @@ function setSupplierPick(i, storeId, value) {
   i.primaryByStore = Object.fromEntries(picks);
   delete i.primaryVariant;
 }
-function budgetVariants(i, vendors) {
-  const options = usableVariants(i);
+function budgetVariants(i, vendors, source = list()) {
+  const options = usableVariants(i, vendors, source);
   const represented = new Set(options.map(variantStore));
   const picks = supplierPicks(i);
   for (const original of originalOffers(i, vendors)) {
@@ -82,11 +82,11 @@ function budgetVariants(i, vendors) {
   }
   return options;
 }
-function variantItem(i, vendors) {
+function variantItem(i, vendors, source = list()) {
   const picks = supplierPicks(i);
   if (!variants(i).length && !picks.size) return i;
   const x = { ...i, prices: {}, entries: {}, winner: i.winner, options: {} };
-  for (const v of budgetVariants(i, vendors)) {
+  for (const v of budgetVariants(i, vendors, source)) {
     const id = variantStore(v);
     if (picks.has(id) && picks.get(id) !== v.id) continue;
     if (!x.options[id] || x.options[id].cost > v.cost) {

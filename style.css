@@ -797,6 +797,7 @@ main header { flex-wrap: wrap; }
 header #syncInfo, header #syncNow { min-height: 38px; font-size: .8rem; padding: 7px 10px; }
 #status[data-alert="true"]:before { background: #b44526; }
 @media(max-width:620px){header #syncInfo, header #syncNow {width:38px;font-size:20px;padding:0;} header strong {max-width:calc(100% - 160px);} main header {row-gap:3px;}}
+#form:has(#storefront) footer { position: static; }
 tfoot td, tfoot th {background:#e0f4ef;color:#134542;vertical-align:top;border-top:2px solid #158077}
 dialog:has(#cloudReport) {width:min(96%,1280px)}
 #cloudReport .scroll {max-height:60dvh}
@@ -823,3 +824,23 @@ dialog:has(#cloudReport) {width:min(96%,1280px)}
 .changeLine.drop {border-color:#ad3029}
 .changeLine.editQty {border-color:#d99000}
 .changeLine.swap {border-color:#3477cd}
+
+#bi {font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#bi .biIntro {background:linear-gradient(112deg,#103e4a,#116f68);color:white;padding:24px}
+#bi .biIntro small {letter-spacing:.13em;color:#ffda78}
+#bi .biIntro h2 {font-size:26px;margin:6px 0 12px;color:white}
+#bi .bar {justify-content:space-between;flex-wrap:wrap}
+#biFilters,.biTiles {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:12px;align-items:end;margin:18px 0}
+#biFilters label,#biFilters input,#biFilters select {min-width:0;width:100%}
+#bi .biTiles article {background:white;padding:16px;border-radius:15px;border:1px solid var(--line);align-self:stretch}
+#bi .biTiles b {display:block;color:var(--ink);font-size:clamp(20px,2vw,27px);margin:6px 0}
+#bi .biTiles article:first-child {border-left:5px solid var(--green)}
+#bi .biTiles small,#bi p {color:#496372}
+#bi .biScroll {overflow:auto;max-height:420px}
+#bi table th {position:sticky;top:0;background:#e4f4f0}
+#bi td:first-child {min-width:130px;white-space:normal}
+#bi td:not(:first-child),#bi th:not(:first-child) {text-align:right}
+.biBar {display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:center;margin:10px 0;font-size:14px}
+.biBar div,.biBar i {height:14px;border-radius:4px;background:#eef3f5;display:block}
+.biBar i {background:#148077}
+#biAdvice {white-space:pre-line}

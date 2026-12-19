@@ -21,6 +21,7 @@ const files = [
   "./requests.js",
   "./parents.js",
   "./schools.js",
+  "./shop-local.js", "./shop.js",
   "./account.js",
   "./product-image.js",
   "./variants.js",
@@ -29,6 +30,7 @@ const files = [
   "./smart.js",
   "./purchases.js",
   "./messages.js",
+  "./bi.js",
   "./start.js",
 ];
 if (buildQuery)
