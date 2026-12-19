@@ -8,7 +8,11 @@ with sync_playwright() as w:
  p.route("**/*",lambda r: r.fulfill(path=Path('dist')/(Path(urlsplit(r.request.url).path).name or 'index.html')) if urlsplit(r.request.url).hostname=='fixture.vercel.app' else r.fulfill(json={'id':'demo','email':'test@example.invalid'}) if r.request.url.endswith('auth/v1/user') else r.fulfill(json={'user':{'id':'demo','email':'test@example.invalid'},'access_token':'mock'}))
  p.on('dialog',lambda d:d.accept())
  p.on('pageerror',lambda e:print(e))
- p.goto('https://fixture.vercel.app/index.html')
+ prod=Path("dist/empresas.html").exists() and '"companyPilotLink":true' in Path("dist/config.js").read_text()
+ requests=[]
+ p.on("request",lambda r: requests.append(urlsplit(r.url).path))
+ p.add_init_script("if(!localStorage.getItem('millebox:2.0'))localStorage.setItem('millebox:2.0','sentinel')")
+ p.goto('https://fixture.vercel.app/'+('empresas.html' if prod else 'index.html'))
  p.fill('[name=email]','test@example.invalid')
  p.fill('[name=password]','mock')
  p.click('#login button')
@@ -40,4 +44,6 @@ with sync_playwright() as w:
   p.wait_for_selector('[data-org=team]')
   assert p.evaluate('document.documentElement.scrollWidth<=innerWidth')
   p.set_viewport_size({'width':1280,'height':800})
+ assert p.evaluate("localStorage.getItem('millebox:2.0')")=='sentinel'
+ assert not any(path.startswith(('/rest/','/storage/')) for path in requests)
  print("OK empresas, equipe, mobile, desktop, troca e persistência")

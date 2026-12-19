@@ -208,7 +208,7 @@ Para homologar, escolha uma lista cotada em mais de uma loja, alterne prioridade
 
 ## V4.0 · piloto de empresas e equipe
 
-Apenas o Preview da branch `feature/v40-saas` habilita Empresas e equipe. Entre com uma conta Supabase válida. O perfil e a senha continuam vinculados à conta real. Use dados fictícios e dispositivo privado. A simulação local não concede permissões reais, não lê o cadastro anterior e não compartilha registros entre navegadores. O rascunho pessoal é separado. O seletor fica no topo do painel e em Mais no celular.
+Em produção, abra Configurações → Empresas e equipe → Abrir piloto em outra aba ou acesse `/empresas.html`. A entrada principal mantém a sincronização anterior. A página do piloto exige login próprio e sempre usa simulação local, inclusive quando houver variáveis de teste. O Preview da branch `feature/v40-saas` abre o piloto diretamente. Para retirar o piloto de produção, retorne ao deploy da V3.4 na Vercel. Entre com uma conta Supabase válida. O perfil e a senha continuam vinculados à conta real. Use dados fictícios e dispositivo privado. A simulação local não concede permissões reais, não lê o cadastro anterior e não compartilha registros entre navegadores. O rascunho pessoal é separado. O seletor fica no topo do painel e em Mais no celular.
 
 1. Crie duas empresas. Abra a primeira e cadastre um fornecedor fictício.
 2. Troque para a segunda, confira a lista vazia e volte à primeira. Confira também após recarregar.

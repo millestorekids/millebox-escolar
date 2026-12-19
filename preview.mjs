@@ -57,6 +57,7 @@ client.teamSync = client.syncEnabled && process.env.MB_TEAM_SYNC === "006";
 client.biPreview = !client.syncEnabled && process.env.VERCEL_ENV==="preview" && process.env.VERCEL_GIT_COMMIT_REF==="feature/v33-bi";
 client.buyerPreview = !client.syncEnabled && process.env.VERCEL_ENV==="preview" && process.env.VERCEL_GIT_COMMIT_REF==="feature/v34-agente";
 client.saasCloud = client.saasPreview && !!process.env.MB_TEST_URL && process.env.MB_SAAS_RELEASE==="pilot-010";
+client.companyPilotLink = production;
 const config = "window.milleboxTest=" + JSON.stringify(client);
 const assets = [
   "style.css",
@@ -126,3 +127,11 @@ writeFileSync(
   html.replace("<body>", '<body data-login="true">'),
 );
 writeFileSync("dist/sw.js", worker);
+
+// A entrada operacional continua com a configuração original e o piloto é local.
+if (production) {
+  const pilot = {url: client.url, key: client.key, syncEnabled: false,
+    saasPreview: true, saasCloud: false, companyPilotLocal: true};
+  writeFileSync("dist/empresas-config.js", "window.milleboxTest=" + JSON.stringify(pilot));
+  writeFileSync("dist/empresas.html", html.replace('src="config.js?', 'src="empresas-config.js?'));
+}

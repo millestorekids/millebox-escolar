@@ -294,7 +294,9 @@ function settings() {
         "Homologação local",
         "Login, sincronização e IA exigem configuração do Supabase de testes. Use somente dados fictícios.",
       ) + backupSettings()
-    : panel(
+    : (window.milleboxTest.companyPilotLink
+        ? panel("Empresas e equipe · piloto local", '<p>Use dados fictícios. A equipe simulada não recebe acesso à operação.</p><a href="/empresas.html" target="_blank" rel="noopener">Abrir piloto em outra aba</a>')
+        : "") + panel(
         aiOnly ? "Preview • Login e IA reais" : "Conta Supabase",
         (aiOnly
           ? "<p>Use sua conta do MilleBox. Os arquivos enviados serão processados pela IA real. As cotações ficam somente neste navegador. Não use dados de clientes.</p>"

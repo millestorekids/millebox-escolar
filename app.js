@@ -149,6 +149,8 @@ function render() {
     if(page === 16) mountCompanies();
     else $("view").insertAdjacentHTML("afterbegin",button(esc(tenant?.name || "Rascunho pessoal")+" · Trocar empresa","go:16","soft"));
   }
+  if (window.milleboxTest.companyPilotLocal)
+    $("view").insertAdjacentHTML("afterbegin", '<p><strong>Piloto local · dados fictícios</strong> · <a href="/">Voltar à operação</a></p>');
   if (page === 15) mountBuyer();
   if (page === 2) focusPrice();
   status();
