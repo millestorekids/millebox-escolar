@@ -150,7 +150,7 @@ function render() {
     else $("view").insertAdjacentHTML("afterbegin",button(esc(tenant?.name || "Rascunho pessoal")+" · Trocar empresa","go:16","soft"));
   }
   if (window.milleboxTest.orgAuto && window.milleboxTest.saasCloud)
-    $("view").insertAdjacentHTML("afterbegin", '<p><strong>Empresas · sincronização automática</strong> · Use empresas de teste</p><div id="orgMessage" role="status"></div>');
+    $("view").insertAdjacentHTML("afterbegin", '<p><strong>Empresas · sincronização automática</strong> · ' + (window.milleboxTest.operational ? '<a href="/">Voltar à operação</a>' : 'Use empresas de teste') + '</p><div id="orgMessage" role="status"></div>');
   else if (window.milleboxTest.saasCloud)
     $("view").insertAdjacentHTML("afterbegin", '<p><strong>Empresas · publicação manual</strong> · <a href="/">Voltar à operação</a></p>');
   if (window.milleboxTest.companyPilotLocal)

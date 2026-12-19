@@ -94,6 +94,7 @@ async function prepareWorkspace() {
   box.owner = owner;
   conflict = null;
   cloud = "";
+  if (orgAuto && tenant && !box.pending) box.orgAutoReady = true;
   if (!persist()) throw Error();
   if (orgAuto && tenant) startOrgSync();
 }
@@ -125,7 +126,7 @@ async function mountCompanies() {
     root.innerHTML =
       panel(
         orgOnline ? "Empresas compartilhadas" : "Simulação neste navegador",
-        `<p>${orgOnline ? (orgAuto ? "Homologação com dados reais. Abra uma empresa de teste. As alterações salvas serão enviadas automaticamente. " : "Abra uma empresa para trabalhar. Publique as revisões nesta tela. ") + "Arquivos e fotos permanecem locais. Compartilhe somente com pessoas autorizadas. Seu UUID para receber acesso é " + esc(session.user.id) : "Use dados fictícios. Empresas e equipe ficam neste dispositivo. Os perfis simulados não concedem acesso real."}</p>
+        `<p>${orgOnline ? (orgAuto ? "Ao abrir uma empresa, as alterações salvas serão enviadas automaticamente. " : "Abra uma empresa para trabalhar. Publique as revisões nesta tela. ") + "Arquivos e fotos permanecem locais. Compartilhe somente com pessoas autorizadas. Seu UUID para receber acesso é " + esc(session.user.id) : "Use dados fictícios. Empresas e equipe ficam neste dispositivo. Os perfis simulados não concedem acesso real."}</p>
  <p>Agora em <strong>${esc(tenant?.name || "Rascunho pessoal")}</strong></p>
  <div class=bar>${!permissions.create ? "A criação de empresas é reservada aos gestores." : rows.filter((r) => r.role === "owner").length < 5 ? btn("create", "＋ Nova empresa", "", "") : "Limite de 5 empresas"}${tenant ? btn("open", "Rascunho pessoal") : ""}</div>`,
       ) +
@@ -351,7 +352,7 @@ function orgInfo() {
   const actions = remote
     ? `<p>Nuvem · revisão ${remote.revision} · ${describe(remote.payload)}</p>
  <button type=button id=orgCloudCopy class=soft>Baixar nuvem</button>
- <p>As duas versões têm alterações. Escolha somente após comparar. Uma cópia local da versão substituída ficará em Configurações.</p>
+ <p>Compare as versões antes de escolher. Uma cópia local da versão substituída ficará em Configurações.</p>
  <button type=button id=orgPull>Usar nuvem</button> <button type=button id=orgPush class=danger>Usar local para toda a equipe</button>`
     : "";
   edit(
@@ -398,9 +399,10 @@ function orgInfo() {
       );
       box.revision = current.revision;
       delete box.orgSending;
+      box.orgAutoReady = true;
       box.pending = keep;
       if (!keep) {
-        s = box.data = validate(current.payload);
+        s = box.data = validate(current.payload || fresh());
         delete s.orgWriteId;
         box.lastSync = Date.now();
       }
@@ -453,11 +455,12 @@ async function syncOrg() {
     }
     let redraw = tenant.name !== row.name;
     tenant.name = row.name;
-    if (row.revision !== box.revision) {
+    if (row.revision !== box.revision || (box.pending && !box.orgAutoReady)) {
       const remote = await orgCall("read", { id });
       if (!safe()) return;
       const marker = remote.payload?.orgWriteId;
-      const payload = validate(remote.payload);
+      const payload = validate(remote.payload || fresh());
+      remote.payload = payload;
       delete payload.orgWriteId;
       if (
         box.pending &&
@@ -467,7 +470,7 @@ async function syncOrg() {
       ) {
         box.pending = box.token !== marker;
       } else if (box.pending || remote.revision < box.revision) {
-        orgIssue = { message: "Conflito de revisões · envio pausado", remote };
+        orgIssue = { message: box.orgAutoReady ? "Conflito de revisões · envio pausado" : "Revisão manual pendente · confira antes de enviar", remote };
         return;
       } else {
         if (

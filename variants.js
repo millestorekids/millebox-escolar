@@ -250,6 +250,7 @@ function editVariant(i, v, copy) {
       }
       if (v && !copy) Object.assign(v, next);
       else (i.variants ??= []).push(next);
+      markQuotes();
       save("Variação salva");
       modal.close();
       openVariants(i);
@@ -380,10 +381,10 @@ function openPhotos(i, v) {
   const o = v || i,
     ids = o.photos || [];
   const picker = (index, cam = false) =>
-    `<label class=photoPick>${index >= 0 ? "Substituir" : cam ? "Câmera" : "Galeria"}<input type=file hidden accept="image/jpeg,image/png,image/webp" ${cam ? 'capture="environment"' : index < 0 ? "multiple" : ""} data-index="${index}"></label>`;
+    `<label class=photoPick>${index >= 0 ? "Trocar imagem" : cam ? "Câmera" : "Galeria"}<input type=file hidden accept="image/jpeg,image/png,image/webp" ${cam ? 'capture="environment"' : index < 0 ? "multiple" : ""} data-index="${index}"></label>`;
   edit(
     "Fotos • " + esc(o.name),
-    `<p>${ids.length} de 3 · toque para ampliar. ${choicesOn() ? "" : "Preview local, sem envio para a nuvem."}</p>${ids.map((id, n) => `<article><small>${n ? "Foto " + (n + 1) : "Principal"}${o.pendingPhotos?.includes(id) ? " • pendente" : ""}</small>${mini(id)}<div class=bar>${picker(n)}${n ? '<button type=button data-main="' + n + '">Principal</button>' : ""}<button class=danger type=button data-delete="${n}">Excluir</button></div></article>`).join("")}${ids.length < 3 ? "<div class=bar>" + picker(-1, true) + picker(-1) + "</div>" : ""}`,
+    `<p>${ids.length} de 3 · toque para ampliar. ${choicesOn() ? "" : "Preview local, sem envio para a nuvem."}</p>${ids.map((id, n) => `<article><small>${n ? "Foto " + (n + 1) : "Principal"}${o.pendingPhotos?.includes(id) ? " • pendente" : ""}</small>${mini(id)}<div class=bar>${picker(n)}${quoteControls ? `<button type=button class=soft data-mask="${n}">Ocultar preço na foto</button>` : ""}${n ? '<button type=button data-main="' + n + '">Principal</button>' : ""}<button class=danger type=button data-delete="${n}">Excluir</button></div></article>`).join("")}${ids.length < 3 ? "<div class=bar>" + picker(-1, true) + picker(-1) + "</div>" : ""}`,
     () => {
       modal.close();
       openVariants(i);
@@ -394,16 +395,31 @@ function openPhotos(i, v) {
   const form = $("form");
   drawPhotos(form);
   function apply(next) {
+    trackPhotos(ids, next);
     o.photos = next;
     o.pendingPhotos = next.filter(
       (id) => !ids.includes(id) || o.pendingPhotos?.includes(id),
     );
+    markQuotes();
     save("Fotos atualizadas");
     openPhotos(i, v);
     sendPhotos();
   }
   for (const img of form.querySelectorAll("img"))
     img.onclick = () => img.classList.toggle("zoom");
+  for (const b of form.querySelectorAll("[data-mask]"))
+    b.onclick = async () => {
+      const index = Number(b.dataset.mask);
+      try {
+        await maskPrice(ids[index], (id) => {
+          const next = ids.slice();
+          next[index] = id;
+          apply(next);
+        });
+      } catch {
+        notify("Não foi possível abrir a foto neste dispositivo.");
+      }
+    };
   for (const b of form.querySelectorAll("[data-main]"))
     b.onclick = () =>
       apply([
@@ -414,7 +430,7 @@ function openPhotos(i, v) {
     b.onclick = () => {
       if (
         confirm(
-          "Remover esta foto do cadastro? Orçamentos enviados serão preservados.",
+          "Remover esta foto do cadastro? Confira os orçamentos em aberto após sincronizar.",
         )
       )
         apply(ids.filter((_, n) => n !== +b.dataset.delete));

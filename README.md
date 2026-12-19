@@ -215,14 +215,14 @@ Em produção, abra Configurações → Empresas e equipe → Abrir piloto em ou
 3. Em Equipe e histórico, inclua um nome fictício, troque a permissão usando o mesmo nome e remova. Confira os eventos.
 4. Limites do piloto de cinco empresas por proprietário, dez membros por empresa e trinta ações exibidas. Não inclui cobrança, onboarding público, portais externos multiempresa nem migração das bases existentes.
 
-### Integração multiempresa · publicação manual
+### Integração multiempresa · sincronização automática
 
 Na operação principal, Configurações → Abrir empresas compartilhadas abre `/equipes.html` com login próprio. A rota `/empresas.html` permanece local. Nenhuma empresa herda registros existentes. Não há escrita automática nas tabelas legadas. O perfil de autenticação continua real e compartilhado com o restante do sistema.
 
 1. No SQL Editor do projeto correto com 002 e gestor já configurados, execute uma única vez [010](migrations/010_saas.sql). O script é transacional e cria esquema privado, três tabelas com RLS e uma RPC. O resultado esperado é INSTALADA com a contagem atual de gestores. Se já existir mb_saas, interrompa e confira a versão antes de qualquer alteração. Nenhuma nova variável da Vercel é necessária.
-2. Entre como gestor, crie duas empresas de teste, abra uma e cadastre um fornecedor fictício. Volte a Empresas e equipe e escolha Publicar revisão. O limite por publicação é de 4 MB. Fotos e arquivos permanecem locais. Use dispositivo privado.
+2. Entre como gestor, crie duas empresas de teste, abra uma e cadastre um fornecedor fictício. Aguarde a confirmação da revisão no cabeçalho. O limite por publicação é de 4 MB. Fotos e arquivos permanecem locais. Use dispositivo privado.
 3. A segunda conta Supabase deve abrir a mesma rota e informar seu UUID ao proprietário por canal privado. Confira a identidade. Em Equipe e histórico autorize primeiro Somente indicadores e confira que apenas o nome, contagens e revisão aparecem. Autorize Editor somente para pessoas de confiança que possam ler e alterar todos os registros da empresa.
-4. Na segunda conta recarregue e abra a empresa. Altere o fornecedor e publique. Confira no primeiro dispositivo após recarregar sem pendências. Uma revisão concorrente bloqueia a sobrescrita. Preserve as cópias e concilie os dados em caso de conflito.
+4. Na segunda conta recarregue e abra a empresa. Salve uma alteração no fornecedor e confira a atualização automática no primeiro dispositivo. Uma revisão concorrente bloqueia a sobrescrita. Preserve as cópias e concilie os dados em caso de conflito.
 5. Remova a permissão e confira com nova consulta na segunda conta. A revogação bloqueia novas leituras e publicações no servidor. Cópias e arquivos já obtidos continuam no dispositivo.
 
 Valide com registros fictícios antes de iniciar o uso real. Os portais externos, automações, arquivos compartilhados, convites por e-mail e migração da base anterior ficam fora desta entrega. O histórico registra ações e não recupera versões de dados. Faça backup antes de alterações relevantes.
@@ -264,6 +264,23 @@ revoke execute on function public.mb_class_issue(jsonb) from authenticated;
 revoke execute on function public.mb_class_choices(text,text,jsonb) from anon, authenticated;
 ```
 
-### Preview de sincronização automática multiempresa
+### Sincronização automática multiempresa
 
-Em feature/v40-autosync, /equipes.html usa a RPC 010 e dados compartilhados reais. Use empresas de teste. Alterações salvas em empresa ativa entram na fila local. O envio começa após 750 ms de pausa e a consulta de revisões ocorre a cada 10 segundos com a página visível, ao voltar ao app e ao reconectar. Para editar offline mantenha a sessão aberta. Fotos e rascunho pessoal continuam locais. Conflitos interrompem o envio. Compare as cópias antes de escolher a versão para toda a equipe. Não use duas abas para editar uma mesma empresa. O limite do conjunto continua 4 MB. Sem alteração de banco. Para reverter, use a entrada manual de produção após conferir pendências. Teste com VERCEL_ENV=preview VERCEL_GIT_COMMIT_REF=feature/v40-autosync node preview.mjs e python tests/empresas.py.
+Em produção, /equipes.html usa a RPC 010 e dados compartilhados reais. Use empresas de teste. Alterações salvas em empresa ativa entram na fila local. O envio começa após 750 ms de pausa e a consulta de revisões ocorre a cada 10 segundos com a página visível, ao voltar ao app e ao reconectar. Para editar offline mantenha a sessão aberta. Fotos e rascunho pessoal continuam locais. Conflitos interrompem o envio. Compare as cópias antes de escolher a versão para toda a equipe. Não use duas abas para editar uma mesma empresa. O limite do conjunto continua 4 MB. Sem alteração de banco. Revisões manuais ainda não publicadas exigem escolha antes do envio. Para reverter, confira as pendências e restaure o deploy da V4.0.2 na Vercel. Teste com VERCEL_ENV=preview VERCEL_GIT_COMMIT_REF=feature/v40-autosync node preview.mjs e python tests/empresas.py.
+
+### V4.0.2 · Fotos e revisão dos orçamentos
+
+A branch feature/v402-orcamentos tem simulação local. No Preview, abra Orçamentos → Testar 25 de 27 itens. Use apenas registros fictícios e fotos de teste. A emissão, recuperação e atualização de links reais dependem da integração. Não importe dados pessoais no Preview.
+
+- Cotações → Fotos e variações → Fotos. Use Trocar imagem ou Ocultar preço na foto. Arraste retângulos, confira e salve. É gerada uma nova imagem. O original não é apagado do armazenamento. Fotos antigas já vistas ou baixadas não podem ser recolhidas.
+- Ao criar ou enviar, escolha se deseja fotos, e marque preço por item com margem, somente total ou preço original e taxa de serviço. A última modalidade compartilha o custo original com a família. A taxa corresponde à margem calculada sobre os produtos líquidos mais o ajuste fixo, com logística e descontos à parte. O modo total omite os unitários na API pública. Com quantidades editáveis, ainda é possível estimar preços variando a seleção.
+- Novos orçamentos vinculados preservam o cenário, itens, quantidades e condições financeiras da emissão. O aparelho que editou a cotação precisa concluir sincronização e envio das fotos. Confira o link antes de compartilhar. Se todas as ofertas ficarem indisponíveis o link é pausado. Um preço manual abaixo do limite de margem exige revisão. Aprovações concluídas e pedidos existentes são preservados.
+- Para propostas antigas selecione a lista e o cenário corretos, use Atualizar pela cotação e confira o novo total antes de vincular. Fotos antigas com ID correspondente podem ser substituídas sem refazer o vínculo. Não há associação automática por nome ambíguo. Uma página aberta antes da alteração deve ser reaberta para aprovação.
+- Copiar link em Escolhas das famílias e no orçamento salvo. Para links antigos ainda ativos use Registrar link antigo com o endereço original. Só o proprietário autenticado com perfil gestor pode recuperar o link. A nova tabela privada com RLS guarda o token recuperável. Restrinja acesso a administradores do banco e backups. Não publique nem registre tokens em logs.
+- Excluir orçamento remove o rascunho e encerra os links correspondentes. Excluir orçamento enviado encerra só o envio. A exclusão remota é lógica, mantendo histórico e aprovações da turma. Faça backup antes de apagar. Orçamentos com aprovação, pagamento ou entrega não podem ser excluídos por esse fluxo.
+
+**Ativação integrada após aprovação**. Após backup, aplique uma vez a migração 012 sobre 005, 009 definitiva e 011. Ela move as funções públicas antigas para o esquema privado e mantém os nomes públicos com filtros de apresentação e controle de versão. Publique o frontend compatível com MB_QUOTE_RELEASE=quotes-012. Verifique links individuais e coletivos novos e anteriores. Não altere as variáveis dos demais portais.
+
+**Rollback**. Retire MB_QUOTE_RELEASE e refaça o deploy mantendo o frontend compatível com as versões dos links e a migração 012. Suspenda a gestão com `revoke execute on function public.mb_quote_manage(text,jsonb) from authenticated;` se necessário. Não restaure as funções antigas diretamente sobre propostas novas, pois isso retiraria os filtros de preços e o controle de versão. Preserve a tabela privada e os registros de aprovação.
+
+Testes com Chromium e PostgreSQL local, autenticação simulada e Playwright. Execute o build com `VERCEL_ENV=preview VERCEL_GIT_COMMIT_REF=feature/v402-orcamentos node preview.mjs`, depois `python tests/quote_controls.py`, `python tests/family_partial.py`, `python tests/partial.py`, `python tests/primary.py` e `python tests/mix.py`.

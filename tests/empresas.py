@@ -74,6 +74,13 @@ with subprocess.Popen(['node','tests/saas.mjs','--bridge'], stdin=subprocess.PIP
             a.click('#form footer button:last-child')
             a.wait_for_selector('[data-org=grant]',state='detached')
         open_company(a)
+        if auto:
+            a.evaluate('delete box.orgAutoReady;box.pending=true;persist()')
+            a.reload()
+            a.click('#orgMessage button')
+            assert a.evaluate('box.revision===0 && box.pending')
+            a.click('#orgPull')
+            until(a,'box.orgAutoReady && !box.pending')
         a.evaluate('s.suppliers.push({id:uid(),name:"Teste"});save()')
         publish(a)
         v=device(viewer)

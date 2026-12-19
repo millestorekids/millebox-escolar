@@ -297,7 +297,7 @@ function settings() {
         "Login, sincronização e IA exigem configuração do Supabase de testes. Use somente dados fictícios.",
       ) + backupSettings()
     : (window.milleboxTest.companyPilotLink
-        ? panel("Empresas e equipe", '<p>Empresas independentes com acesso por conta e publicação manual.</p><a href="/equipes.html" target="_blank" rel="noopener">Abrir empresas compartilhadas</a>') + panel("Empresas e equipe · piloto local", '<p>Use dados fictícios. A equipe simulada não recebe acesso à operação.</p><a href="/empresas.html" target="_blank" rel="noopener">Abrir piloto em outra aba</a>')
+        ? panel("Empresas e equipe", '<p>Empresas independentes com acesso por conta e sincronização automática.</p><a href="/equipes.html" target="_blank" rel="noopener">Abrir empresas compartilhadas</a>') + panel("Empresas e equipe · piloto local", '<p>Use dados fictícios. A equipe simulada não recebe acesso à operação.</p><a href="/empresas.html" target="_blank" rel="noopener">Abrir piloto em outra aba</a>')
         : "") + panel(
         aiOnly ? "Preview • Login e IA reais" : "Conta Supabase",
         (aiOnly

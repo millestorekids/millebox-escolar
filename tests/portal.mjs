@@ -29,6 +29,7 @@ const pilotSQL=fs.readFileSync("migrations/009_homologacao.sql","utf8");
 for(let i=0;i<2;i++)assert.equal((await db.exec(pilotSQL)).at(-1).rows[0].estado_009_homologacao,"INSTALADA");
 await db.exec(fs.readFileSync("migrations/009_interactive.sql", "utf8"));
 await db.exec(fs.readFileSync("migrations/011_class_quotes.sql","utf8"));
+await db.exec(fs.readFileSync("migrations/012_quote_controls.sql","utf8"));
 await db.exec(`insert into millebox_portal.managers values ('${a}');`);
 const setUser = async (user) =>
   db.exec(
@@ -158,6 +159,8 @@ await assert.rejects(db.query("select * from millebox_portal.class_links"));
 await assert.rejects(db.query("select public.mb_class_issue('{}')"));
 await assert.rejects(db.query("select public.mb_choices_admin('list')"));
 await assert.rejects(db.query("select * from millebox_portal.choice_orders"));
+await assert.rejects(db.query("select * from millebox_portal.quote_access"));
+await assert.rejects(db.query("select public.mb_quote_manage('list')"));
 console.log("SQL OK");
 
 await db.exec(
@@ -278,12 +281,13 @@ if (process.argv.includes("--bridge")) {
       const isAdmin = [
         "mb_admin_requests",
         "mb_manage_lists",
-        "mb_choices_admin","mb_pilot009_admin","mb_class_issue",
+        "mb_choices_admin","mb_pilot009_admin","mb_class_issue","mb_quote_manage",
       ].includes(op);
       await setUser(isAdmin ? a : null);
       console.log(
         JSON.stringify({
           data: await {
+            mb_quote_manage:v=>one("select public.mb_quote_manage($1,$2) as answer",[v.op,JSON.stringify(v.payload)]),
             mb_class_issue:v=>one("select public.mb_class_issue($1) as answer",[JSON.stringify(v.payload)]),
             mb_class_choices:v=>one("select public.mb_class_choices($1,$2,$3) as answer",[v.secret,v.op,JSON.stringify(v.payload)]),
             mb_pilot009_admin:v=>one("select public.mb_pilot009_admin($1,$2) as answer",[v.op,JSON.stringify(v.payload)]),
