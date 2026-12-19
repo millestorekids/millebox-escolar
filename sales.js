@@ -888,6 +888,7 @@ function deals() {
           button("Orçamento parcial", "partial", "soft") +
           button("Simular margem", "smart", "soft") +
           button("Personalizar para família", "personal", "soft") +
+          (window.milleboxTest.flexible && !window.milleboxTest.saasPreview ? button("Link coletivo por turma", "classQuote", "soft") : "") +
           button("Escolhas das famílias", "returns", "soft")
         : button("Criar lista", "go:1")
       : button("Compras consolidadas", "purchases") +

@@ -5,7 +5,8 @@
     pilot =
       window.milleboxTest?.quotePreview &&
       location.hash.startsWith("#teste009-"),
-    secret = location.hash.slice(pilot ? 10 : 1),
+    collective = location.hash.startsWith("#turma-"),
+    secret = location.hash.slice(collective ? 7 : pilot ? 10 : 1),
     cfg = window.milleboxTest;
   const esc = (x) =>
     String(x ?? "")
@@ -58,7 +59,11 @@
       return op === "photo" ? { photo: photos[payload.id] } : simulate();
     const r = await fetch(
       cfg.url +
-        (pilot ? "/rest/v1/rpc/mb_pilot009" : "/rest/v1/rpc/mb_choices"),
+        (collective
+          ? "/rest/v1/rpc/mb_class_choices"
+          : pilot
+            ? "/rest/v1/rpc/mb_pilot009"
+            : "/rest/v1/rpc/mb_choices"),
       {
         method: "POST",
         headers: { apikey: cfg.key, "Content-Type": "application/json" },
@@ -194,6 +199,20 @@
       $("approve").disabled = local && !doc.flexible;
       $("approve").onclick = async () => {
         if (current !== revision || confirmed) return;
+        let contact = {};
+        if (collective) {
+          if (!$("familyContact").reportValidity()) return;
+          contact = Object.fromEntries(new FormData($("familyContact")));
+          contact.phone = contact.phone
+            .replace(/\D/g, "")
+            .replace(/^55(?=\d{11}$)/, "");
+          if (!/^[1-9]{2}9[0-9]{8}$/.test(contact.phone)) {
+            $("total").textContent =
+              "Informe o WhatsApp com DDD e nove dígitos.";
+            $("familyPhone").focus();
+            return;
+          }
+        }
         root.inert = true;
         $("approve").disabled = true;
         try {
@@ -206,6 +225,7 @@
             return;
           }
           const response = await rpc("accept", {
+            ...contact,
             picks,
             note: $("comments").value,
             expected: result.sale,
@@ -213,8 +233,9 @@
           if (!response.accepted) throw Error();
           done(response);
         } catch {
-          $("total").textContent =
-            "Envio não confirmado. Confira sua conexão e tente novamente.";
+          $("total").textContent = collective
+            ? "Não foi possível confirmar. Confira seus dados e a validade do link. Se já enviou para este aluno, fale com a equipe."
+            : "Envio não confirmado. Confira sua conexão e tente novamente.";
           $("approve").disabled = false;
         } finally {
           root.inert = false;
@@ -333,6 +354,21 @@
         )
         .join("") +
       "<h2>Resumo das escolhas</h2><div id=summary></div><label>Observações do responsável<textarea id=comments maxlength=1000></textarea></label><p>Esta aprovação não confirma compra nem pagamento.</p><p id=total role=status></p><button id=approve disabled>Aprovar orçamento e enviar escolhas</button>";
+    if (collective) {
+      $("comments").parentElement.insertAdjacentHTML(
+        "beforebegin",
+        `
+        <form id="familyContact" autocomplete="off">
+          <h2>Identificação da família</h2>
+          <p>Suas escolhas são individuais. A equipe usará os dados para conferir o pedido e combinar o pagamento. Envie uma vez por aluno.</p>
+          <label>Responsável<input name="adult" required minlength="2" maxlength="100"></label>
+          <label>Aluno<input name="student" required minlength="2" maxlength="100"></label>
+          <label>WhatsApp com DDD<input id="familyPhone" name="phone" type="tel" required maxlength="24" placeholder="(11) 99999-9999"></label>
+          <label>E-mail (opcional)<input name="email" type="email" maxlength="180"></label>
+        </form>`,
+      );
+      $("familyContact").onsubmit = (e) => e.preventDefault();
+    }
     if (doc.flexible) setupFlexible();
     root.oninput = (e) => {
       const t = e.target;

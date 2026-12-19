@@ -7,15 +7,30 @@ const choiceStages = [
   "Aguardando confirmação do pedido",
   "Pedido confirmado",
 ];
+function familyPlan(l) {
+  const { lines } = calc().a;
+  const items = [],
+    omitted = [];
+  l.items.forEach((item, index) => {
+    const line = lines[index];
+    (line?.cost > 0 && Number.isSafeInteger(line.cost) ? items : omitted).push(
+      item,
+    );
+  });
+  // Recalcular o cenário após o filtro mantém índices, fretes e descontos alinhados.
+  return { items, omitted, ...calc(items) };
+}
 function choiceSnapshot(l, customer) {
-  const { a, sale } = calc(),
+  const { items, omitted, a, sale } = familyPlan(l),
     f = l.finance;
-  if (!a.valid || sale <= 0 || a.lines.some((row) => !row.cost))
-    throw Error("Complete as cotações e custos antes de enviar.");
+  if (!items.length)
+    throw Error("É preciso ao menos um item com cotação válida.");
+  if (!a.valid || !Number.isSafeInteger(sale) || sale <= 0)
+    throw Error("Revise a entrega, a retirada e os custos antes de enviar.");
   const vendors = {},
     ps = comparisonStores(),
     margin = Number(f.margin || 0);
-  const lines = l.items.map((i, index) => {
+  const lines = items.map((i, index) => {
     const chosen = a.lines[index];
     const matches = (v) =>
       v.vendor === chosen.id &&
@@ -31,6 +46,7 @@ function choiceSnapshot(l, customer) {
             },
           ]
     )
+      .filter((v) => Number.isSafeInteger(v.cost) && v.cost > 0)
       .filter((v) => !l.budgetStore || variantStore(v) === l.budgetStore)
       .map((v) => {
         const vendor = variantStore(v),
@@ -66,6 +82,20 @@ function choiceSnapshot(l, customer) {
   return {
     list: l.id,
     ...customer,
+    ...(omitted.length
+      ? {
+          group: [
+            customer.group,
+            "Orçamento parcial · " +
+              items.length +
+              " de " +
+              l.items.length +
+              " itens",
+          ]
+            .filter(Boolean)
+            .join(" · "),
+        }
+      : {}),
     lines,
     initial,
     vendors,
@@ -442,11 +472,23 @@ function localChoice(doc) {
     frame.contentWindow.postMessage({ doc, photos }, location.origin);
   };
 }
-function makeFamily(deal) {
+function makeFamily(deal, collective = false) {
   const l = list();
   if (!l && !deal) return;
-  if (!deal && !s.clients.length)
+  if (!collective && !deal && !s.clients.length)
     return notify("Cadastre o responsável em Clientes.");
+  const token = box.token;
+  let summary = "";
+  if (!deal) {
+    const { items, omitted, sale } = familyPlan(l);
+    if (!items.length)
+      return notify("É preciso ao menos um item com cotação válida.");
+    if (omitted.length)
+      summary = `<p><strong>Orçamento parcial · ${items.length} de ${l.items.length} itens · ${money(sale)}</strong></p>
+        <details><summary>Fora do total · ${omitted.length} sem cotação válida neste cenário</summary>
+        ${omitted.map((i) => "<p>" + esc(i.qty + " × " + i.name) + "</p>").join("")}</details>
+        <p>A família verá apenas os itens cotados. A lista original será preservada.</p>`;
+  }
   const formBody = deal
     ? "<p>" +
       esc(deal.student) +
@@ -456,7 +498,8 @@ function makeFamily(deal) {
       esc(proposalText(deal)).replaceAll("\n", "<br>") +
       "</p></details>" +
       field("days", "Validade em dias", 7, "number", "required min=1 max=30")
-    : select("client", "Responsável", s.clients) +
+    : summary +
+      (collective ? "" : select("client", "Responsável", s.clients)) +
       field(
         "school",
         "Escola",
@@ -467,12 +510,14 @@ function makeFamily(deal) {
       field("group", "Turma", l.group || l.grade, "text", "required") +
       field("days", "Validade em dias", 7, "number", "required min=1 max=30");
   edit(
-    choiceStages[0],
+    collective ? "Orçamento coletivo por turma" : choiceStages[0],
     formBody +
-      (window.milleboxTest.flexible
-        ? '<label><input type="checkbox" name="flexible" checked> Permitir alterar quantidades e retirar materiais</label>'
-        : "") +
-      "<p>Confira se descrições e fotos podem ser compartilhadas. Qualquer pessoa com o link pode responder uma vez.</p>" +
+      (collective
+        ? "<p>Cada família escolhe seus materiais e informa seus dados ao aprovar. Uma aprovação por aluno e WhatsApp neste link. Compartilhe apenas com a turma. Não inclua dados pessoais nas fotos ou descrições.</p>"
+        : (window.milleboxTest.flexible
+            ? '<label><input type="checkbox" name="flexible" checked> Permitir alterar quantidades e retirar materiais</label>'
+            : "") +
+          "<p>Confira se descrições e fotos podem ser compartilhadas. Qualquer pessoa com o link pode responder uma vez.</p>") +
       (!choicesOn()
         ? "<p>Simulação local, sem envio. Links reais exigem ambiente integrado.</p>"
         : ""),
@@ -480,7 +525,7 @@ function makeFamily(deal) {
       if (
         (deal
           ? find(s.deals, deal.id) !== deal || stage(deal) >= 2
-          : l !== list()) ||
+          : l !== list() || token !== box.token) ||
         conflict ||
         failed
       ) {
@@ -489,7 +534,9 @@ function makeFamily(deal) {
       }
       const client = deal
         ? find(s.clients, deal.client) || { name: deal.student }
-        : find(s.clients, v.client);
+        : collective
+          ? { name: v.school + " · " + v.group }
+          : find(s.clients, v.client);
       let doc;
       try {
         doc = deal
@@ -504,17 +551,24 @@ function makeFamily(deal) {
         notify(e.message);
         return false;
       }
-      if (window.milleboxTest.flexible && v.flexible) doc.flexible = true;
+      if (collective || (window.milleboxTest.flexible && v.flexible))
+        doc.flexible = true;
       if (!choicesOn()) {
         localChoice(doc);
         return false;
       }
+      const sentPhotos = new Set(
+        doc.lines.flatMap((line) => line.options.flatMap((v) => v.photos)),
+      );
       if (
         box.pending ||
         busy ||
         (!deal &&
+          sentPhotos.size &&
           l.items.some((i) =>
-            [i, ...usableVariants(i)].some((o) => o.pendingPhotos?.length),
+            [i, ...variants(i)].some((o) =>
+              o.pendingPhotos?.some((id) => sentPhotos.has(id)),
+            ),
           ))
       ) {
         notify("Sincronize dados e fotos antes de enviar.");
@@ -536,15 +590,25 @@ function makeFamily(deal) {
           );
           return false;
         }
-        const r = await choicesAdmin("issue", {
+        const payload = {
           hash: fingerprint,
           doc,
           days: Number(v.days),
-        });
-        const url = publicUrl("escolhas", secret);
+        };
+        const r = collective
+          ? await req("/rest/v1/rpc/mb_class_issue", {
+              method: "POST",
+              body: JSON.stringify({ payload }),
+            })
+          : await choicesAdmin("issue", payload);
+        const url = publicUrl(
+          "escolhas",
+          collective ? "turma-" + secret : secret,
+        );
         modal.close();
         edit(
-          "Orçamento individual • " + money(doc.sale),
+          (collective ? "Link da turma • " : "Orçamento individual • ") +
+            money(doc.sale),
           `<p>${esc(client.name)} · válido até ${date(r.expires_at)}. Copie agora. Para substituir, revogue o anterior.</p><input readonly id=familyURL value="${esc(url)}"><button type=button id=copyChoice>Copiar link</button><a rel=noreferrer target=_blank href="${esc(whats(client.whatsapp || client.phone, "Confira e aprove seu orçamento MilleBox. Pagamento manual após confirmação. " + url))}">Enviar pelo WhatsApp</a>`,
           () => {},
           "Concluir",
@@ -559,12 +623,18 @@ function makeFamily(deal) {
         };
       } catch {
         notify(
-          "Envio não confirmado. Confira Escolhas das famílias antes de repetir.",
+          collective
+            ? "Link não confirmado. Confira a instalação da migração 011 e Escolhas das famílias antes de repetir."
+            : "Envio não confirmado. Confira Escolhas das famílias antes de repetir.",
         );
       }
       return false;
     },
-    choicesOn() ? "Gerar link individual" : "Simular escolhas",
+    choicesOn()
+      ? collective
+        ? "Gerar link coletivo"
+        : "Gerar link individual"
+      : "Simular escolhas",
   );
 }
 function choiceLines(r) {
@@ -639,12 +709,33 @@ function convertChoice(r) {
     save("Orçamento aprovado • aguardando pagamento manual");
     return;
   }
+  let clientId = d.client;
+  if (d.classId) {
+    const { phone, email } = d.contact;
+    const existing = s.clients.find(
+      (c) =>
+        c.phone === phone &&
+        c.student === d.student &&
+        c.name === d.person &&
+        (c.email || "") === email,
+    );
+    clientId = existing?.id || uid();
+    if (!existing)
+      s.clients.push({
+        id: clientId,
+        name: d.person,
+        student: d.student,
+        phone,
+        email,
+      });
+  }
   s.deals.unshift({
     id: r.id,
     name: d.school + " · " + d.group,
     list: d.list,
-    student: d.person,
-    client: d.client,
+    student: d.classId ? d.student : d.person,
+    client: clientId,
+    ...(d.classId ? { classId: d.classId } : {}),
     lines: choiceLines(r),
     cost: r.response.cost,
     sale: r.response.sale,
@@ -654,7 +745,7 @@ function convertChoice(r) {
     ...(d.flexible
       ? {
           sentQuote: {
-            student: d.person,
+            student: d.classId ? d.student : d.person,
             name: d.school,
             list: d.list,
             state: stages[0],
@@ -675,7 +766,12 @@ async function familyOrders() {
     .map((r, n) => {
       const d = r.snapshot,
         t = r.response;
-      return `<article><strong>${esc(d.person)} · ${esc(d.school)} · ${esc(d.group)}</strong><p>${esc(r.id.slice(0, 8))} · ${choiceStages[r.status]} · ${date(r.accepted_at || r.created_at)} · ${r.revoked_at ? "Link revogado" : "Validade " + date(r.expires_at)}</p>
+      const info = d.collective
+        ? `<p>Link coletivo · ${rows.filter((x) => x.snapshot.classId === r.id).length} aprovações</p>`
+        : d.classId
+          ? `<p>Aluno · ${esc(d.student)} · WhatsApp ${esc(d.contact.phone)} · ${esc(d.contact.email)} · Turma ${esc(d.classId.slice(0, 8))}</p>`
+          : "";
+      return `<article>${info}<strong>${esc(d.person)} · ${esc(d.school)} · ${esc(d.group)}</strong><p>${esc(r.id.slice(0, 8))} · ${choiceStages[r.status]} · ${date(r.accepted_at || r.created_at)} · ${d.classId ? "Resposta da turma" : r.revoked_at ? "Link revogado" : "Validade " + date(r.expires_at)}</p>
  ${approvalReport(r)}<details><summary>Revisar materiais · ${money(t?.sale ?? d.sale)}</summary>${choiceLines(
    r,
  )
@@ -685,7 +781,7 @@ async function familyOrders() {
    )
    .join("")}
  ${t ? `<p>Observações • ${esc(t.note)}</p>Custo ${money(t.cost)} · Ajustes ${money(t.adjust)} · Venda ${money(t.sale)} · Margem ${(((t.sale - t.cost) * 100) / t.sale).toFixed(2)}%` : ""}</details>
- <div class=bar>${!r.revoked_at ? '<button type=button class=danger data-revoke-choice="' + n + '">Revogar link</button>' : ""}
+ <div class=bar>${!d.classId && !r.revoked_at ? '<button type=button class=danger data-revoke-choice="' + n + '">Revogar link</button>' : ""}
  ${r.status >= 3 && r.status < 6 ? '<button type=button data-step="' + n + '">' + ["Iniciar revisão", "Disponibilidade revisada", "Confirmar pedido"][r.status - 3] + "</button>" : r.status === 6 && !s.deals.some((x) => x.id === r.id || x.choiceId === r.id) ? '<button type=button data-step="' + n + '">Importar pedido confirmado</button>' : ""}</div></article>`;
     })
     .join("");
