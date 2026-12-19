@@ -215,16 +215,26 @@ Em produção, abra Configurações → Empresas e equipe → Abrir piloto em ou
 3. Em Equipe e histórico, inclua um nome fictício, troque a permissão usando o mesmo nome e remova. Confira os eventos.
 4. Limites do piloto de cinco empresas por proprietário, dez membros por empresa e trinta ações exibidas. Não inclui cobrança, onboarding público, portais externos multiempresa nem migração das bases existentes.
 
-### Integração opcional em banco isolado
+### Integração multiempresa · publicação manual
 
-Nenhum SQL necessário para simular. Para o piloto integrado, revisar e aplicar uma vez migrations/010_saas.sql em Supabase de teste, configurar MB_TEST_URL e MB_TEST_PUBLIC_KEY desse projeto no build isolado e habilitar MB_SAAS_RELEASE=pilot-010 somente no Preview da branch. O build padrão aponta ao serviço de autenticação atual. Não ativar no banco operacional. A função permite a qualquer conta autenticada criar empresas no piloto. A autorização fica na RPC e o esquema privado usa RLS sem acesso direto. Um proprietário gerencia membros pelo UUID de uma conta existente. Validar o UUID antes de conceder acesso. Editor lê e publica, leitor vê apenas contagens e nome. Publicar revisão envia o conjunto de registros da empresa até 4 MB, sem arquivos. Em conflito preserve a cópia local e concilie antes de republicar. Revogar impede novas consultas e gravações, sem apagar cópias já acessadas no dispositivo. Validar retenção, convites, saneamento de registros compartilhados e isolamento dos serviços auxiliares antes de dados reais.
+Na operação principal, Configurações → Abrir empresas compartilhadas abre `/equipes.html` com login próprio. A rota `/empresas.html` permanece local. Nenhuma empresa herda registros existentes. Não há escrita automática nas tabelas legadas. O perfil de autenticação continua real e compartilhado com o restante do sistema.
 
-Rollback do piloto por remoção da variável e novo deploy ou retorno ao deploy anterior. Preserve tabelas e cópias locais. Para suspender a API integrada, execute como administrador do banco de teste `revoke execute on function public.mb_workspace(text,jsonb) from authenticated;`. Não há alteração nos dados legados.
+1. No SQL Editor do projeto correto com 002 e gestor já configurados, execute uma única vez [010](migrations/010_saas.sql). O script é transacional e cria esquema privado, três tabelas com RLS e uma RPC. O resultado esperado é INSTALADA com a contagem atual de gestores. Se já existir mb_saas, interrompa e confira a versão antes de qualquer alteração. Nenhuma nova variável da Vercel é necessária.
+2. Entre como gestor, crie duas empresas de teste, abra uma e cadastre um fornecedor fictício. Volte a Empresas e equipe e escolha Publicar revisão. O limite por publicação é de 4 MB. Fotos e arquivos permanecem locais. Use dispositivo privado.
+3. A segunda conta Supabase deve abrir a mesma rota e informar seu UUID ao proprietário por canal privado. Confira a identidade. Em Equipe e histórico autorize primeiro Somente indicadores e confira que apenas o nome, contagens e revisão aparecem. Autorize Editor somente para pessoas de confiança que possam ler e alterar todos os registros da empresa.
+4. Na segunda conta recarregue e abra a empresa. Altere o fornecedor e publique. Confira no primeiro dispositivo após recarregar sem pendências. Uma revisão concorrente bloqueia a sobrescrita. Preserve as cópias e concilie os dados em caso de conflito.
+5. Remova a permissão e confira com nova consulta na segunda conta. A revogação bloqueia novas leituras e publicações no servidor. Cópias e arquivos já obtidos continuam no dispositivo.
 
-Testes com Chromium e Playwright em Python e @electric-sql/pglite instalado para Node.
+Valide com registros fictícios antes de iniciar o uso real. Os portais externos, automações, arquivos compartilhados, convites por e-mail e migração da base anterior ficam fora desta entrega. O histórico registra ações e não recupera versões de dados. Faça backup antes de alterações relevantes.
+
+Rollback pela Vercel para o deploy anterior e, para suspender a API, execute `revoke execute on function public.mb_workspace(text,jsonb) from authenticated;`. Preserve o esquema e os registros. Para reativar, use `grant execute on function public.mb_workspace(text,jsonb) to authenticated;`.
+
+Testes com Chromium, Playwright Python e @electric-sql/pglite para Node. O build abaixo usa apenas parâmetros locais e a autenticação dos testes é simulada.
 
 ```sh
-VERCEL_ENV=preview VERCEL_GIT_COMMIT_REF=feature/v40-saas node preview.mjs
+VERCEL_ENV=production MB_V2_RELEASE=versions-001-approved node preview.mjs
+python tests/first_login.py
 python tests/saas.py
 node tests/saas.mjs
+python tests/empresas.py
 ```

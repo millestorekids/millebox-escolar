@@ -19,7 +19,9 @@ function status() {
     failed || box.damaged
       ? "Erro local • preserve o backup"
       : aiOnly
-        ? "Preview sem sincronização"
+        ? window.milleboxTest.saasCloud
+          ? tenant ? box.pending ? "Alterações locais · publique em Empresas e equipe" : "Empresa · revisão " + box.revision : "Rascunho pessoal · local"
+          : "Preview sem sincronização"
         : !navigator.onLine
           ? "Sem conexão com a internet • salvo neste dispositivo"
           : conflict
