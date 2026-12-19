@@ -14,13 +14,14 @@ function scheduleWrite() {
 }
 function status() {
   const alert =
-    failed || box.damaged || conflict || syncError || !navigator.onLine;
+    failed || box.damaged || conflict || syncError || !navigator.onLine ||
+    (window.milleboxTest.orgAuto && window.milleboxTest.saasCloud && (orgIssue || orgRun?.error));
   const state =
     failed || box.damaged
       ? "Erro local • preserve o backup"
       : aiOnly
         ? window.milleboxTest.saasCloud
-          ? tenant ? box.pending ? "Alterações locais · publique em Empresas e equipe" : "Empresa · revisão " + box.revision : "Rascunho pessoal · local"
+          ? window.milleboxTest.orgAuto && tenant ? orgStatus() : tenant ? box.pending ? "Alterações locais · publique em Empresas e equipe" : "Empresa · revisão " + box.revision : "Rascunho pessoal · local"
           : "Preview sem sincronização"
         : !navigator.onLine
           ? "Sem conexão com a internet • salvo neste dispositivo"
@@ -40,8 +41,10 @@ function status() {
   $("syncNow").hidden = !session || aiOnly;
   $("syncNow").disabled = busy;
   if (session) photoStatus();
+  if (window.milleboxTest.orgAuto && window.milleboxTest.saasCloud) orgBanner();
 }
 function syncInfo() {
+  if (window.milleboxTest.orgAuto && window.milleboxTest.saasCloud && tenant) return orgInfo();
   edit(
     "Sincronização",
     `<p>${esc($("status").textContent)}</p><p>${esc(location.hostname)} · revisão local ${box.revision} · ${box.scope && box.scope !== session.user.id ? "Equipe" : "Conta individual ou titular"}</p>

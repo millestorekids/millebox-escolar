@@ -213,7 +213,9 @@ function save(message) {
   box.token = uid();
   box.pending = true;
   cloud = conflict ? "Conflito • abra Configurações" : "";
-  if (persist() && session && !aiOnly && !conflict) {
+  if (!persist()) return;
+  if (window.milleboxTest.orgAuto && orgAuto && tenant && session) return queueOrg();
+  if (session && !aiOnly && !conflict) {
     scheduleWrite();
   }
 }

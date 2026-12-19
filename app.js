@@ -149,7 +149,9 @@ function render() {
     if(page === 16) mountCompanies();
     else $("view").insertAdjacentHTML("afterbegin",button(esc(tenant?.name || "Rascunho pessoal")+" · Trocar empresa","go:16","soft"));
   }
-  if (window.milleboxTest.saasCloud)
+  if (window.milleboxTest.orgAuto && window.milleboxTest.saasCloud)
+    $("view").insertAdjacentHTML("afterbegin", '<p><strong>Empresas · sincronização automática</strong> · Use empresas de teste</p><div id="orgMessage" role="status"></div>');
+  else if (window.milleboxTest.saasCloud)
     $("view").insertAdjacentHTML("afterbegin", '<p><strong>Empresas · publicação manual</strong> · <a href="/">Voltar à operação</a></p>');
   if (window.milleboxTest.companyPilotLocal)
     $("view").insertAdjacentHTML("afterbegin", '<p><strong>Piloto local · dados fictícios</strong> · <a href="/">Voltar à operação</a></p>');

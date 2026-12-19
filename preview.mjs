@@ -22,7 +22,7 @@ if (!/^sb_publishable_[a-zA-Z0-9_-]+$/.test(client.key))
 client.choicesEnabled =
   production && client.parentsEnabled && client.portalEnabled &&
   (process.env.MB_CHOICES_RELEASE ?? "choices-005") === "choices-005";
-client.saasPreview = process.env.VERCEL_ENV==="preview" && process.env.VERCEL_GIT_COMMIT_REF==="feature/v40-saas";
+client.saasPreview = process.env.VERCEL_ENV==="preview" && ["feature/v40-saas","feature/v40-autosync"].includes(process.env.VERCEL_GIT_COMMIT_REF);
 if (!production && process.env.MB_TEST_URL) {
   const { MB_TEST_URL: url, MB_TEST_PUBLIC_KEY: key } = process.env;
   if (
@@ -58,6 +58,7 @@ client.biPreview = !client.syncEnabled && process.env.VERCEL_ENV==="preview" && 
 client.buyerPreview = !client.syncEnabled && process.env.VERCEL_ENV==="preview" && process.env.VERCEL_GIT_COMMIT_REF==="feature/v34-agente";
 client.saasCloud = client.saasPreview && !!process.env.MB_TEST_URL && process.env.MB_SAAS_RELEASE==="pilot-010";
 client.companyPilotLink = production;
+client.orgAuto = process.env.VERCEL_ENV === "preview" && process.env.VERCEL_GIT_COMMIT_REF === "feature/v40-autosync";
 const config = "window.milleboxTest=" + JSON.stringify(client);
 const assets = [
   "style.css",
@@ -129,13 +130,14 @@ writeFileSync(
 writeFileSync("dist/sw.js", worker);
 
 // A entrada operacional continua com a configuração original e o piloto é local.
-if (production) {
+if (production || client.orgAuto) {
   const pilot = {url: client.url, key: client.key, syncEnabled: false,
     saasPreview: true, saasCloud: false, companyPilotLocal: true};
-  const shared = {...pilot, companyPilotLocal:false, saasCloud:true};
+  const shared = {...pilot, companyPilotLocal:false, saasCloud:true, orgAuto:client.orgAuto};
   writeFileSync("dist/equipes-config.js", "window.milleboxTest=" + JSON.stringify(shared));
   writeFileSync("dist/equipes.html", html.replace('src="config.js?', 'src="equipes-config.js?')
     .replace('<meta charset="utf-8" />', `<meta charset="utf-8" /><meta http-equiv="Content-Security-Policy" content="script-src 'self'; object-src 'none'; base-uri 'none'; frame-src 'none'; form-action 'self'; img-src 'self' blob: data: ${client.url}; connect-src 'self' ${client.url}">`));
+  if (client.orgAuto) writeFileSync("dist/index.html", readFileSync("dist/equipes.html"));
   writeFileSync("dist/empresas-config.js", "window.milleboxTest=" + JSON.stringify(pilot));
   writeFileSync("dist/empresas.html", html.replace('src="config.js?', 'src="empresas-config.js?'));
 }

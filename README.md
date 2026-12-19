@@ -263,3 +263,7 @@ Rollback pela Vercel para o deploy anterior. Antes de reverter, revogue os convi
 revoke execute on function public.mb_class_issue(jsonb) from authenticated;
 revoke execute on function public.mb_class_choices(text,text,jsonb) from anon, authenticated;
 ```
+
+### Preview de sincronização automática multiempresa
+
+Em feature/v40-autosync, /equipes.html usa a RPC 010 e dados compartilhados reais. Use empresas de teste. Alterações salvas em empresa ativa entram na fila local. O envio começa após 750 ms de pausa e a consulta de revisões ocorre a cada 10 segundos com a página visível, ao voltar ao app e ao reconectar. Para editar offline mantenha a sessão aberta. Fotos e rascunho pessoal continuam locais. Conflitos interrompem o envio. Compare as cópias antes de escolher a versão para toda a equipe. Não use duas abas para editar uma mesma empresa. O limite do conjunto continua 4 MB. Sem alteração de banco. Para reverter, use a entrada manual de produção após conferir pendências. Teste com VERCEL_ENV=preview VERCEL_GIT_COMMIT_REF=feature/v40-autosync node preview.mjs e python tests/empresas.py.

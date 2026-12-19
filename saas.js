@@ -1,5 +1,7 @@
 // Preview isolado. A empresa ativa pertence à aba e à conta autenticada.
 let tenant = null;
+const orgAuto =
+  !!window.milleboxTest.orgAuto && !!window.milleboxTest.saasCloud;
 const orgOnline = window.milleboxTest.saasCloud;
 const orgRoot = () =>
   "mb40:" + (orgOnline ? "pilot" : "demo") + ":" + session.user.id + ":";
@@ -56,6 +58,7 @@ async function orgCall(op, params = {}) {
 }
 async function prepareWorkspace() {
   const owner = session.user.id;
+  if (orgAuto) stopOrgSync();
   const current = orgRoot() + "current";
   const id = sessionStorage.getItem(current);
   tenant = null;
@@ -82,14 +85,17 @@ async function prepareWorkspace() {
     (!raw || (!box.pending && box.revision <= tenant.revision))
   ) {
     box.data = validate(tenant.payload || fresh());
+    if (orgAuto) delete box.data.orgWriteId;
     box.revision = tenant.revision;
     box.pending = false;
+    if (orgAuto) box.lastSync = Date.now();
   }
   s = box.data;
   box.owner = owner;
   conflict = null;
   cloud = "";
   if (!persist()) throw Error();
+  if (orgAuto && tenant) startOrgSync();
 }
 const orgLabels = {
   owner: "Proprietário",
@@ -119,7 +125,7 @@ async function mountCompanies() {
     root.innerHTML =
       panel(
         orgOnline ? "Empresas compartilhadas" : "Simulação neste navegador",
-        `<p>${orgOnline ? "Abra uma empresa para trabalhar. Publique as revisões nesta tela. Arquivos e fotos permanecem locais. Compartilhe somente com pessoas autorizadas. Seu UUID para receber acesso é " + esc(session.user.id) : "Use dados fictícios. Empresas e equipe ficam neste dispositivo. Os perfis simulados não concedem acesso real."}</p>
+        `<p>${orgOnline ? (orgAuto ? "Homologação com dados reais. Abra uma empresa de teste. As alterações salvas serão enviadas automaticamente. " : "Abra uma empresa para trabalhar. Publique as revisões nesta tela. ") + "Arquivos e fotos permanecem locais. Compartilhe somente com pessoas autorizadas. Seu UUID para receber acesso é " + esc(session.user.id) : "Use dados fictícios. Empresas e equipe ficam neste dispositivo. Os perfis simulados não concedem acesso real."}</p>
  <p>Agora em <strong>${esc(tenant?.name || "Rascunho pessoal")}</strong></p>
  <div class=bar>${!permissions.create ? "A criação de empresas é reservada aos gestores." : rows.filter((r) => r.role === "owner").length < 5 ? btn("create", "＋ Nova empresa", "", "") : "Limite de 5 empresas"}${tenant ? btn("open", "Rascunho pessoal") : ""}</div>`,
       ) +
@@ -135,7 +141,7 @@ async function mountCompanies() {
  ${stale ? "<p>Conflito de revisões. Preserve seu backup local antes de conciliar.</p>" : ""}
  <div class=bar>
  ${r.role === "viewer" ? "" : current ? button("Painel", "go:0") : btn("open", "Abrir empresa", r.id, "")}
- ${current && orgOnline && !stale ? (box.pending ? btn("publish", "Publicar revisão", r.id) : box.revision !== r.revision ? btn("open", "Atualizar", r.id) : "") : ""}
+ ${current && orgAuto ? btn("check", "Verificar agora", r.id) : current && orgOnline && !stale ? (box.pending ? btn("publish", "Publicar revisão", r.id) : box.revision !== r.revision ? btn("open", "Atualizar", r.id) : "") : ""}
  ${r.role === "owner" ? btn("team", "Equipe e histórico", r.id) + btn("rename", "Renomear", r.id) : ""}</div><div id="team-${esc(r.id)}"></div>`,
           );
         })
@@ -160,14 +166,23 @@ async function mountCompanies() {
       };
       b.disabled = true;
       try {
+        if (op === "check" && orgAuto)
+          return orgIssue ? orgInfo() : await syncOrg();
         if (op === "open") {
+          if (orgAuto && tenant && box.pending && !orgIssue) {
+            await syncOrg();
+            if (box.pending)
+              return notify(
+                "Alterações pendentes. Confira o estado da sincronização.",
+              );
+          }
           if (failed || localStorage.getItem(key) !== raw)
             return notify("Preserve um backup antes de trocar de empresa.");
           sessionStorage.setItem(orgRoot() + "current", id);
           location.reload();
           return;
         }
-        if (op === "publish") {
+        if (!orgAuto && op === "publish") {
           if (!orgOnline || !tenant || tenant.id !== id || key !== orgKey(id))
             throw Error();
           if (
@@ -264,4 +279,271 @@ async function mountCompanies() {
       ? "Serviço multiempresa indisponível. Confira a migração 010 e a conexão. A operação principal continua separada."
       : warning;
   }
+}
+
+// A revisão pertence a uma única empresa. Apenas uma requisição de sincronização por vez.
+let orgRun = null,
+  orgIssue = null;
+function stopOrgSync() {
+  clearTimeout(orgRun?.timer);
+  orgRun = null;
+  orgIssue = null;
+}
+function startOrgSync() {
+  orgRun = { tenant, key, owner: session.user.id, retries: 0 };
+  queueOrg(50);
+}
+function orgActive(run) {
+  return (
+    !!run &&
+    orgRun === run &&
+    run.tenant === tenant &&
+    key === run.key &&
+    session?.user.id === run.owner
+  );
+}
+function queueOrg(ms = 750) {
+  const run = orgRun;
+  if (!orgActive(run) || orgIssue) return;
+  clearTimeout(run.timer);
+  if (box.pending) {
+    run.dirtySince ||= Date.now();
+    ms = Math.min(ms, Math.max(0, 4000 - (Date.now() - run.dirtySince)));
+  }
+  run.timer = setTimeout(syncOrg, ms);
+}
+function orgStatus() {
+  if (orgIssue) return orgIssue.message;
+  if (!navigator.onLine)
+    return box.pending
+      ? "Sem conexão · salvo neste dispositivo"
+      : "Sem conexão";
+  if (orgRun?.error) return orgRun.error;
+  if (orgRun?.sending) return "Enviando alterações…";
+  return box.pending
+    ? "Aguardando envio automático"
+    : "Empresa · revisão " + box.revision;
+}
+function orgBanner() {
+  const el = $("orgMessage");
+  if (!el) return;
+  el.hidden = !orgIssue;
+  if (orgIssue) {
+    el.innerHTML =
+      "<strong>" +
+      esc(orgIssue.message) +
+      "</strong> <button type=button class=soft>Conferir versões</button>";
+    el.querySelector("button").onclick = orgInfo;
+  }
+}
+function orgInfo() {
+  const issue = orgIssue,
+    run = orgRun;
+  if (!orgActive(run) || modal.open) return;
+  const remote = issue?.remote;
+  const describe = (data) =>
+    data.lists.length +
+    " listas · " +
+    data.suppliers.length +
+    " fornecedores · " +
+    data.deals.length +
+    " registros comerciais";
+  const actions = remote
+    ? `<p>Nuvem · revisão ${remote.revision} · ${describe(remote.payload)}</p>
+ <button type=button id=orgCloudCopy class=soft>Baixar nuvem</button>
+ <p>As duas versões têm alterações. Escolha somente após comparar. Uma cópia local da versão substituída ficará em Configurações.</p>
+ <button type=button id=orgPull>Usar nuvem</button> <button type=button id=orgPush class=danger>Usar local para toda a equipe</button>`
+    : "";
+  edit(
+    "Sincronização · " + esc(tenant.name),
+    `<p>${esc(orgStatus())}</p>
+ <p>Neste dispositivo · revisão ${box.revision} · ${describe(s)}</p>
+ <button type=button id=orgLocalCopy class=soft>Baixar local</button>${actions}
+ <p>Arquivos e fotos ficam no dispositivo. O rascunho pessoal não é compartilhado.</p>`,
+    () => {},
+    "Fechar",
+  );
+  $("orgLocalCopy").onclick = () => backup();
+  if (!remote) return;
+  $("orgCloudCopy").onclick = () => backup(remote.payload);
+  const resolve = async (keep) => {
+    if (
+      !confirm(
+        keep
+          ? "Substituir os registros da empresa inteira pela versão deste dispositivo?"
+          : "Substituir os registros locais pelos da nuvem?",
+      )
+    )
+      return;
+    const before = raw;
+    try {
+      const current = await orgCall("read", { id: tenant.id });
+      if (
+        !orgActive(run) ||
+        orgIssue !== issue ||
+        raw !== before ||
+        localStorage.getItem(key) !== before ||
+        failed
+      )
+        throw Error();
+      if (current.revision !== remote.revision) {
+        modal.close();
+        orgIssue = null;
+        queueOrg(0);
+        return notify("A revisão mudou. Compare novamente.");
+      }
+      localStorage.setItem(
+        key + ":copia:" + Date.now(),
+        JSON.stringify(keep ? remote.payload : s),
+      );
+      box.revision = current.revision;
+      delete box.orgSending;
+      box.pending = keep;
+      if (!keep) {
+        s = box.data = validate(current.payload);
+        delete s.orgWriteId;
+        box.lastSync = Date.now();
+      }
+      box.token = uid();
+      orgIssue = null;
+      if (!persist()) throw Error();
+      modal.close();
+      render();
+      queueOrg(0);
+    } catch {
+      notify(
+        "Não foi possível conciliar. Confira a conexão e o armazenamento.",
+      );
+    }
+  };
+  $("orgPull").onclick = () => resolve(false);
+  $("orgPush").onclick = () => resolve(true);
+}
+async function syncOrg() {
+  const run = orgRun;
+  if (!orgActive(run) || orgIssue || failed || box.damaged) return;
+  if (run.job) return run.job;
+  clearTimeout(run.timer);
+  if (!navigator.onLine || (document.hidden && !box.pending)) {
+    status();
+    return;
+  }
+  const id = tenant.id;
+  const safe = () => {
+    if (!orgActive(run) || failed) return false;
+    if (localStorage.getItem(key) !== raw) {
+      orgIssue = {
+        message:
+          "Outra aba alterou esta empresa. Preserve seu backup e recarregue.",
+      };
+      return false;
+    }
+    return true;
+  };
+  const check = async () => {
+    if (!safe()) return;
+    const rows = await orgCall("list");
+    if (!safe()) return;
+    const row = find(rows, id);
+    if (!row || !["editor", "owner"].includes(row.role)) {
+      sessionStorage.removeItem(orgRoot() + "current");
+      stopOrgSync();
+      location.reload();
+      return;
+    }
+    let redraw = tenant.name !== row.name;
+    tenant.name = row.name;
+    if (row.revision !== box.revision) {
+      const remote = await orgCall("read", { id });
+      if (!safe()) return;
+      const marker = remote.payload?.orgWriteId;
+      const payload = validate(remote.payload);
+      delete payload.orgWriteId;
+      if (
+        box.pending &&
+        marker &&
+        marker === box.orgSending &&
+        remote.revision === box.revision + 1
+      ) {
+        box.pending = box.token !== marker;
+      } else if (box.pending || remote.revision < box.revision) {
+        orgIssue = { message: "Conflito de revisões · envio pausado", remote };
+        return;
+      } else {
+        if (
+          modal.open ||
+          (document.activeElement?.matches(
+            "input,textarea,select,[contenteditable=true]",
+          ) &&
+            !document.activeElement.dataset.autoFocus)
+        ) {
+          run.error = "Nova revisão · termine a edição para atualizar";
+          return;
+        }
+        s = box.data = payload;
+        box.token = uid();
+        redraw = true;
+      }
+      box.revision = remote.revision;
+      delete box.orgSending;
+      box.lastSync = Date.now();
+      if (!persist()) return;
+    }
+    if (box.pending) {
+      const token = box.token;
+      const payload = { ...validate(s), orgWriteId: token };
+      box.orgSending = token;
+      run.sending = true;
+      run.dirtySince = 0;
+      if (!persist()) return;
+      const ack = await orgCall("publish", {
+        id,
+        revision: box.revision,
+        payload,
+      });
+      if (!safe() || ack.id !== id || ack.revision !== box.revision + 1)
+        throw Error();
+      box.revision = ack.revision;
+      box.pending = box.token !== token;
+      box.lastSync = Date.now();
+      delete box.orgSending;
+      if (!persist()) return;
+    }
+    run.error = "";
+    run.retries = 0;
+    if ((redraw || (page === 16 && run.sending)) && !modal.open) render();
+  };
+  run.job = check()
+    .catch((e) => {
+      run.retries++;
+      run.error = box.pending
+        ? "Salvo localmente · nova tentativa automática"
+        : "Falha de conexão · nova tentativa automática";
+      if (e.message === "HTTP 400" || e.message === "HTTP 413")
+        run.error = "Envio recusado · confira os registros e o limite de 4 MB";
+    })
+    .finally(() => {
+      if (!orgActive(run)) return;
+      run.job = null;
+      run.sending = false;
+      status();
+      if (!orgIssue && !failed) {
+        const delay = run.retries
+          ? Math.min(60000, 2000 * 2 ** Math.min(5, run.retries - 1))
+          : box.pending
+            ? 750
+            : 10000;
+        run.timer = setTimeout(syncOrg, delay);
+      }
+    });
+  return run.job;
+}
+if (orgAuto) {
+  addEventListener("online", syncOrg);
+  addEventListener("focus", syncOrg);
+  document.addEventListener("visibilitychange", syncOrg);
+  document.addEventListener("close", () => queueOrg(100), true);
+  document.addEventListener("focusout", () => {
+    if (orgRun?.error) queueOrg(250);
+  });
 }
