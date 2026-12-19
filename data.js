@@ -1,7 +1,7 @@
 const $ = (id) => document.getElementById(id),
   uid = () => crypto.randomUUID(),
-  previewKey = "millebox:2.0:test:" + URLBASE,
-  key =
+  previewKey = "millebox:2.0:test:" + URLBASE;
+let key = window.milleboxTest.saasPreview ? "mb40:login" :
     URLBASE &&
     (!aiOnly ||
       localStorage.getItem(previewKey) !== null ||
@@ -10,7 +10,7 @@ const $ = (id) => document.getElementById(id),
     location.hostname !== "millebox-escolar.vercel.app"
       ? previewKey
       : "millebox:2.0",
-  legacy = "millebox-v2";
+  legacy = window.milleboxTest.saasPreview ? "mb40:unused" : "millebox-v2";
 const fresh = () => ({
   version: 2,
   lists: [],
@@ -294,7 +294,9 @@ function settings() {
         "Homologação local",
         "Login, sincronização e IA exigem configuração do Supabase de testes. Use somente dados fictícios.",
       ) + backupSettings()
-    : panel(
+    : (window.milleboxTest.companyPilotLink
+        ? panel("Empresas e equipe · piloto local", '<p>Use dados fictícios. A equipe simulada não recebe acesso à operação.</p><a href="/empresas.html" target="_blank" rel="noopener">Abrir piloto em outra aba</a>')
+        : "") + panel(
         aiOnly ? "Preview • Login e IA reais" : "Conta Supabase",
         (aiOnly
           ? "<p>Use sua conta do MilleBox. Os arquivos enviados serão processados pela IA real. As cotações ficam somente neste navegador. Não use dados de clientes.</p>"
@@ -353,7 +355,7 @@ async function login(e) {
       return notify(
         "Cópia local inválida. Preserve o armazenamento e solicite recuperação.",
       );
-    if (box.owner && box.owner !== result.user.id)
+    if (!window.milleboxTest.saasPreview && box.owner && box.owner !== result.user.id)
       return notify("Este aparelho contém dados de outra conta.");
     if (
       !aiOnly &&
@@ -374,7 +376,8 @@ async function login(e) {
       );
     else localStorage.removeItem(authKey + ":email");
     form.reset();
-    persist();
+    if(window.milleboxTest.saasPreview) await prepareWorkspace();
+    else persist();
     enterPanel();
   } catch {
     session = null;

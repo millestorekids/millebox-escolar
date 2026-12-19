@@ -13,6 +13,7 @@ async function schoolAdmin(op, sid, params = {}) {
     if (session?.user.id !== owner) throw Error();
     return data;
   }
+  if (window.milleboxTest.saasPreview) sid = (tenant?.id || "personal") + ":" + sid;
   const key = "mb31:" + (params.fingerprint || params.id);
   if (op === "create") {
     localStorage.setItem(

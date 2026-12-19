@@ -54,7 +54,7 @@ function enterPanel() {
   $("gate").replaceChildren();
   document.body.classList.remove("locked");
   $("avatar").hidden = !session;
-  go(0);
+  go(window.milleboxTest.saasPreview && !tenant ? 16 : 0);
   if (session) {
     drawAvatar();
     sync().then(pollQuotes).then(sendPhotos);
@@ -66,12 +66,13 @@ async function boot() {
   try {
     remembered = !!localStorage.getItem(authKey);
     session = JSON.parse(sessionStore().getItem(authKey));
-    if (!session?.access_token || !box.owner || session.user.id !== box.owner)
+    if (!session?.access_token || (!window.milleboxTest.saasPreview && (!box.owner || session.user.id !== box.owner)))
       throw Error();
     await refresh();
     const user = await req("/auth/v1/user");
-    if (user.id !== box.owner) throw Error();
+    if (user.id !== (window.milleboxTest.saasPreview ? session.user.id : box.owner)) throw Error();
     session.user = user;
+    if(window.milleboxTest.saasPreview) await prepareWorkspace();
     rememberSession();
   } catch {
     clearTimeout(expiryTimer);

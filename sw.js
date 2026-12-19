@@ -32,6 +32,7 @@ const files = [
   "./messages.js",
   "./bi.js",
   "./buyer.js",
+  "./saas.js",
   "./start.js",
 ];
 if (buildQuery)

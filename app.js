@@ -50,6 +50,7 @@ const paths = [
   "M3 3v18h18M6 15l5-6 4 3 6-8M16 4h5v5",
   "M4 4h16v16H4zM8 9l2 2 5-5M8 15h8",
 ];
+if(window.milleboxTest.saasPreview){ pages.push("Empresas e equipe"); paths.push(paths[4]); }
 const icon = (n) =>
   `<svg width="21" height="21" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" fill="none" aria-hidden="true"><path d="${paths[n]}"/></svg>`;
 const button = (title, action, cls = "") =>
@@ -114,7 +115,7 @@ function render() {
   $("heading").textContent = pages[page];
   $("nav").innerHTML =
     `<div class=logo><b>✦</b> MilleBox <em>Escolar</em></div>` +
-    [0, 1, 2, 11, 13, 3, 4, 5, 12, 6, 7, 15, 8, 14, 9, 10]
+    [0, 1, 2, ...(window.milleboxTest.saasPreview?[16]:[]), 11, 13, 3, 4, 5, 12, 6, 7, 15, 8, 14, 9, 10]
       .map((n) =>
         button(icon(n) + pages[n], "go:" + n, n === page ? "active" : ""),
       )
@@ -137,12 +138,19 @@ function render() {
     priceBank,
     biScreen,
     buyerScreen,
+    () => '<div id="companies">Carregando…</div>',
   ][page]();
   if (page === 10) {
     showConflict();
   }
   if (page === 12) refreshParents();
   if (page === 14) mountBI();
+  if (window.milleboxTest.saasPreview) {
+    if(page === 16) mountCompanies();
+    else $("view").insertAdjacentHTML("afterbegin",button(esc(tenant?.name || "Rascunho pessoal")+" · Trocar empresa","go:16","soft"));
+  }
+  if (window.milleboxTest.companyPilotLocal)
+    $("view").insertAdjacentHTML("afterbegin", '<p><strong>Piloto local · dados fictícios</strong> · <a href="/">Voltar à operação</a></p>');
   if (page === 15) mountBuyer();
   if (page === 2) focusPrice();
   status();
@@ -227,7 +235,7 @@ function fields(schema, o) {
 const accepts = "image/jpeg,image/png,image/webp,application/pdf";
 function fileStore(id, file) {
   return new Promise((resolve, reject) => {
-    const db = indexedDB.open("millebox-files", 1);
+    const db = indexedDB.open(window.milleboxTest.saasPreview ? "millebox-files:"+key : "millebox-files", 1);
     db.onupgradeneeded = () => db.result.createObjectStore("original");
     db.onerror = reject;
     db.onsuccess = () => {
