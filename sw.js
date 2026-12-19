@@ -34,6 +34,7 @@ const files = [
   "./bi.js",
   "./buyer.js",
   "./saas.js",
+  "./invites.js",
   "./start.js",
 ];
 if (buildQuery)

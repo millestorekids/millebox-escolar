@@ -22,7 +22,7 @@ if (!/^sb_publishable_[a-zA-Z0-9_-]+$/.test(client.key))
 client.choicesEnabled =
   production && client.parentsEnabled && client.portalEnabled &&
   (process.env.MB_CHOICES_RELEASE ?? "choices-005") === "choices-005";
-client.saasPreview = process.env.VERCEL_ENV==="preview" && ["feature/v40-saas","feature/v40-autosync"].includes(process.env.VERCEL_GIT_COMMIT_REF);
+client.saasPreview = process.env.VERCEL_ENV==="preview" && ["feature/v40-convites","feature/v40-saas","feature/v40-autosync"].includes(process.env.VERCEL_GIT_COMMIT_REF);
 if (!production && process.env.MB_TEST_URL) {
   const { MB_TEST_URL: url, MB_TEST_PUBLIC_KEY: key } = process.env;
   if (
@@ -61,6 +61,8 @@ client.companyPilotLink = production;
 client.orgAuto = process.env.VERCEL_ENV === "preview" && process.env.VERCEL_GIT_COMMIT_REF === "feature/v40-autosync";
 client.quoteControls = (production && process.env.MB_QUOTE_RELEASE==="quotes-012") || (!production && process.env.VERCEL_GIT_COMMIT_REF==="feature/v402-orcamentos");
 if(client.quoteControls && !client.syncEnabled) {client.budgetDemo = true;client.flexible=true;}
+client.inviteDemo = client.saasPreview && process.env.VERCEL_GIT_COMMIT_REF==="feature/v40-convites";
+if(client.inviteDemo) Object.assign(client,{teamInvites:true,saasCloud:false,syncEnabled:false,orgAuto:false});
 const config = "window.milleboxTest=" + JSON.stringify(client);
 const assets = [
   "style.css",
@@ -88,6 +90,7 @@ const assets = [
   "bi.js",
   "buyer.js",
   "saas.js",
+  "invites.js",
   "start.js",
   "prices.js",
   "requests.js",
@@ -136,7 +139,7 @@ writeFileSync("dist/sw.js", worker);
 if (production || client.orgAuto) {
   const pilot = {url: client.url, key: client.key, syncEnabled: false,
     saasPreview: true, saasCloud: false, companyPilotLocal: true};
-  const shared = {...pilot, companyPilotLocal:false, saasCloud:true, orgAuto:production || client.orgAuto, operational:production};
+  const shared = {...pilot, teamInvites:production && process.env.MB_INVITE_RELEASE==="invites-013", companyPilotLocal:false, saasCloud:true, orgAuto:production || client.orgAuto, operational:production};
   writeFileSync("dist/equipes-config.js", "window.milleboxTest=" + JSON.stringify(shared));
   writeFileSync("dist/equipes.html", html.replace('src="config.js?', 'src="equipes-config.js?')
     .replace('<meta charset="utf-8" />', `<meta charset="utf-8" /><meta http-equiv="Content-Security-Policy" content="script-src 'self'; object-src 'none'; base-uri 'none'; frame-src 'none'; form-action 'self'; img-src 'self' blob: data: ${client.url}; connect-src 'self' ${client.url}">`));

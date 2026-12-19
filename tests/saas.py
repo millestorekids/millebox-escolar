@@ -32,6 +32,18 @@ with sync_playwright() as w:
  click('team')
  p.get_by_text('Teste · Somente indicadores').first.wait_for()
  click('remove')
+ if p.evaluate("!!window.milleboxTest.inviteDemo"):
+  click("team")
+  def invite(op): p.locator("[data-invite="+op+"]").first.click()
+  for op in ("cancel","decline","accept"):
+   invite("create")
+   submit("email","demo@example.org")
+   click("team")
+   if op!="cancel": invite("simulate")
+   invite(op)
+  click("team")
+  p.get_by_text("demo@example.org · Somente indicadores").first.wait_for()
+  assert not any("mb_invites" in u for u in requests)
  for step,i in enumerate((0,1,0)):
   with p.expect_navigation():
    p.get_by_role('button',name='Abrir empresa').first.click()

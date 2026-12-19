@@ -29,9 +29,9 @@ with subprocess.Popen(['node','tests/saas.mjs','--bridge'], stdin=subprocess.PIP
             profile={'id':user,'email':'test@example.invalid'}
             if url.path.startswith('/auth/'):
                 return r.fulfill(json=profile if url.path.endswith('/user') else {'user':profile,'access_token':user})
-            assert url.path=='/rest/v1/rpc/mb_workspace'
+            assert url.path in ('/rest/v1/rpc/mb_workspace','/rest/v1/rpc/mb_invites')
             assert req.headers['authorization']=='Bearer '+user
-            print(json.dumps(dict(req.post_data_json,who=user)),file=db.stdin,flush=True)
+            print(json.dumps(dict(req.post_data_json,who=user,invitations=url.path.endswith("mb_invites"))),file=db.stdin,flush=True)
             result=json.loads(db.stdout.readline())
             if result.get('error'):
                 return r.fulfill(status=403,json={})
@@ -68,6 +68,20 @@ with subprocess.Popen(['node','tests/saas.mjs','--bridge'], stdin=subprocess.PIP
         a.click('#form footer button:last-child')
         for member,role in [(editor,'editor'),(viewer,'viewer')]:
             a.click('[data-org=team]')
+            if role=='editor' and a.evaluate('!!window.milleboxTest.teamInvites'):
+                a.click('[data-invite=create]')
+                a.fill('#form [name=email]',member+'@example.org')
+                a.select_option('#form [name=access]',role)
+                a.click('#form footer button:last-child')
+                a.wait_for_selector('[data-org=grant]',state='detached')
+                a.click('[data-org=team]')
+                a.wait_for_selector('a[href^="mailto:"]')
+                a.click('[data-org=team]')
+                recipient=device(editor)
+                recipient.click('[data-invite=accept]')
+                recipient.wait_for_selector('[data-org=open]')
+                recipient.close()
+                continue
             a.click('[data-org=grant]')
             a.fill('#form [name=member]',member)
             a.select_option('#form [name=access]',role)
