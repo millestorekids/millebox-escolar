@@ -52,11 +52,18 @@
       Math.round((goods * doc.margin) / 100) +
       doc.fixed -
       doc.discount;
-    return { sale, cost: goods + extra, adjust: sale - base };
+    return {
+      sale,
+      cost: goods + extra,
+      adjust: sale - base,
+      fee: sale - goods - extra + doc.discount,
+    };
   }
   async function rpc(op, payload = {}) {
     if (local)
       return op === "photo" ? { photo: photos[payload.id] } : simulate();
+    if (doc?.edition && ["accept", "price"].includes(op))
+      payload.edition = doc.edition;
     const r = await fetch(
       cfg.url +
         (collective
@@ -76,6 +83,11 @@
     );
     if (!r.ok) throw Error();
     const result = await r.json();
+    if (result.error === "changed") {
+      status.textContent =
+        "O orçamento mudou. Reabra o link para conferir os novos valores antes de aprovar.";
+      throw Error();
+    }
     if (result.error) throw Error();
     return result;
   }
@@ -120,6 +132,7 @@
     const current = ++revision;
     const summary = $("summary");
     $("approve").disabled = true;
+    const totalOnly = doc.mode === "total";
     let valid = true,
       base = 0,
       html = "";
@@ -142,25 +155,31 @@
           0,
         );
         $("qty" + i).textContent = total
-          ? "Original " + l.qty + " · Agora " + total + " · " + money(subtotal)
+          ? "Original " +
+            l.qty +
+            " · Agora " +
+            total +
+            (totalOnly ? "" : " · " + money(subtotal))
           : "Retirado do orçamento";
       }
       l.options.forEach((o, j) => {
         const n = picks[i][j];
         if (n <= 0) return;
-        base += n * o.sale;
-        html += `<article>${pics(o.photos.slice(0, 1))}<b>${esc(l.name)} · ${esc(o.name)}</b><p>${n} × ${money(o.sale)} = ${money(n * o.sale)}</p></article>`;
+        base += n * (totalOnly ? 0 : o.sale);
+        html += `<article>${pics(o.photos.slice(0, 1))}<b>${esc(l.name)} · ${esc(o.name)}</b><p>${totalOnly ? "Quantidade · " + n : n + " × " + money(o.sale) + " = " + money(n * o.sale)}</p></article>`;
       });
     });
     if (doc.flexible) {
-      valid = valid && base > 0;
+      valid = valid && picks.some((row) => row.some((n) => n > 0));
       $("warning").hidden = !picks.some((row) => row.every((q) => !q));
     }
     if (doc.flexible && !valid) $("adjust").textContent = "";
     summary.innerHTML = html;
     images(summary);
     $("total").textContent = valid
-      ? "Produtos " + money(base) + " · calculando total…"
+      ? totalOnly
+        ? "Calculando total…"
+        : "Produtos " + money(base) + " · calculando total…"
       : doc.flexible
         ? "Escolha pelo menos um produto. Use quantidades inteiras de 0 a 999 ou até o total original se for maior."
         : "Distribua exatamente as quantidades solicitadas.";
@@ -195,6 +214,20 @@
           $("total").textContent = "Total inválido. Revise as quantidades.";
           return;
         }
+      }
+      if (totalOnly || doc.mode === "service") {
+        $("total").textContent = "Total " + money(result.sale);
+        const info = totalOnly
+          ? ""
+          : "Produtos " +
+            money(base) +
+            " · Taxa de serviço " +
+            money(result.fee) +
+            " · Frete e ajustes " +
+            money(result.sale - base - result.fee);
+        if (doc.flexible) $("adjust").textContent = info;
+        else if (info)
+          $("total").textContent = info + " · " + $("total").textContent;
       }
       $("approve").disabled = local && !doc.flexible;
       $("approve").onclick = async () => {
@@ -319,6 +352,11 @@
     });
   }
   function show() {
+    if (local && doc.display) {
+      doc.mode = doc.display.mode;
+      if (doc.mode === "service")
+        for (const l of doc.lines) for (const o of l.options) o.sale = o.cost;
+    }
     picks = doc.lines.map((l) => l.options.map((_, j) => (j ? 0 : l.qty)));
     status.textContent = [
       local ? "Simulação local • sem envio" : "Orçamento " + doc.id.slice(0, 8),
@@ -347,7 +385,7 @@
      (
        o,
        j,
-     ) => `<div class=option>${pics(o.photos)}<label>${esc(o.name)}<br><strong>${money(o.sale)}</strong> · ${j ? (o.sale > l.options[0].sale ? "+" : "") + money(o.sale - l.options[0].sale) : "Incluída no orçamento"}
+     ) => `<div class=option>${pics(o.photos)}<label>${esc(o.name)}<br>${doc.mode === "total" ? (j ? "Alternativa" : "Incluída no orçamento") : "<strong>" + money(o.sale) + "</strong> · " + (j ? (o.sale > l.options[0].sale ? "+" : "") + money(o.sale - l.options[0].sale) : "Incluída no orçamento")}
  <input data-i="${i}" data-j="${j}" ${l.qty === 1 ? 'type=radio name="line' + i + '" ' + (!j ? "checked" : "") : "type=number inputmode=numeric min=0 step=1 max=" + l.qty + " value=" + picks[i][j]}></label></div>`,
    )
    .join("")}<strong id="qty${i}"></strong></article>`,

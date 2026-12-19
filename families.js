@@ -8,7 +8,7 @@ const choiceStages = [
   "Pedido confirmado",
 ];
 function familyPlan(l) {
-  const { lines } = calc().a;
+  const { lines } = calc(l.items, l).a;
   const items = [],
     omitted = [];
   l.items.forEach((item, index) => {
@@ -18,7 +18,7 @@ function familyPlan(l) {
     );
   });
   // Recalcular o cenário após o filtro mantém índices, fretes e descontos alinhados.
-  return { items, omitted, ...calc(items) };
+  return { items, omitted, ...calc(items, l) };
 }
 function choiceSnapshot(l, customer) {
   const { items, omitted, a, sale } = familyPlan(l),
@@ -28,7 +28,7 @@ function choiceSnapshot(l, customer) {
   if (!a.valid || !Number.isSafeInteger(sale) || sale <= 0)
     throw Error("Revise a entrega, a retirada e os custos antes de enviar.");
   const vendors = {},
-    ps = comparisonStores(),
+    ps = comparisonStores(l),
     margin = Number(f.margin || 0);
   const lines = items.map((i, index) => {
     const chosen = a.lines[index];
@@ -37,7 +37,7 @@ function choiceSnapshot(l, customer) {
       (!chosen.variantId || v.id === chosen.variantId);
     const options = (
       variants(i).length || supplierPicks(i).size
-        ? budgetVariants(i, ps)
+        ? budgetVariants(i, ps, l)
         : [
             {
               name: i.name,
@@ -141,7 +141,7 @@ function savedQuote(d) {
           vendor: x.id,
           cost,
           sale: Math.round((cost * (100 + margin)) / 100),
-          photos: [],
+          photos: window.milleboxTest.quoteControls ? linePhotos(d, x) : [],
         },
       ],
     };
@@ -166,8 +166,8 @@ function savedQuote(d) {
     vendors,
     extra,
     margin,
-    fixed: Math.max(0, adjustment),
-    discount: Math.max(0, -adjustment),
+    fixed: Math.max(0, adjustment + (d.printDiscount || 0)),
+    discount: Math.max(d.printDiscount || 0, -adjustment),
   };
 }
 function approvalReport(r) {
@@ -475,6 +475,8 @@ function localChoice(doc) {
 function makeFamily(deal, collective = false) {
   const l = list();
   if (!l && !deal) return;
+  if (deal?.paused)
+    return notify("Sem oferta válida. Atualize pela cotação antes de enviar.");
   if (!collective && !deal && !s.clients.length)
     return notify("Cadastre o responsável em Clientes.");
   const token = box.token;
@@ -512,6 +514,7 @@ function makeFamily(deal, collective = false) {
   edit(
     collective ? "Orçamento coletivo por turma" : choiceStages[0],
     formBody +
+      displayFields(deal?.display) +
       (collective
         ? "<p>Cada família escolhe seus materiais e informa seus dados ao aprovar. Uma aprovação por aluno e WhatsApp neste link. Compartilhe apenas com a turma. Não inclua dados pessoais nas fotos ou descrições.</p>"
         : (window.milleboxTest.flexible
@@ -553,6 +556,15 @@ function makeFamily(deal, collective = false) {
       }
       if (collective || (window.milleboxTest.flexible && v.flexible))
         doc.flexible = true;
+      if (window.milleboxTest.quoteControls) {
+        if (!deal)
+          doc.source = sourceSpec(
+            l,
+            l.items.map((i) => i.id),
+            v.group,
+          );
+        applyDisplay(doc, readDisplay(v));
+      }
       if (!choicesOn()) {
         localChoice(doc);
         return false;
@@ -595,12 +607,18 @@ function makeFamily(deal, collective = false) {
           doc,
           days: Number(v.days),
         };
-        const r = collective
-          ? await req("/rest/v1/rpc/mb_class_issue", {
-              method: "POST",
-              body: JSON.stringify({ payload }),
+        const r = window.milleboxTest.quoteControls
+          ? await manageQuote("issue", {
+              ...payload,
+              token: secret,
+              collective,
             })
-          : await choicesAdmin("issue", payload);
+          : collective
+            ? await req("/rest/v1/rpc/mb_class_issue", {
+                method: "POST",
+                body: JSON.stringify({ payload }),
+              })
+            : await choicesAdmin("issue", payload);
         const url = publicUrl(
           "escolhas",
           collective ? "turma-" + secret : secret,
@@ -623,9 +641,11 @@ function makeFamily(deal, collective = false) {
         };
       } catch {
         notify(
-          collective
-            ? "Link não confirmado. Confira a instalação da migração 011 e Escolhas das famílias antes de repetir."
-            : "Envio não confirmado. Confira Escolhas das famílias antes de repetir.",
+          quoteControls
+            ? "Envio não confirmado. Confira a migração 012 e Escolhas das famílias."
+            : collective
+              ? "Link não confirmado. Confira a instalação da migração 011 e Escolhas das famílias antes de repetir."
+              : "Envio não confirmado. Confira Escolhas das famílias antes de repetir.",
         );
       }
       return false;
@@ -761,7 +781,9 @@ function convertChoice(r) {
 async function familyOrders() {
   if (!choicesOn())
     return notify("Retornos disponíveis no ambiente integrado.");
-  const rows = await choicesAdmin("list");
+  const rows = window.milleboxTest.quoteControls
+    ? await manageQuote("list")
+    : await choicesAdmin("list");
   const html = rows
     .map((r, n) => {
       const d = r.snapshot,
@@ -781,7 +803,7 @@ async function familyOrders() {
    )
    .join("")}
  ${t ? `<p>Observações • ${esc(t.note)}</p>Custo ${money(t.cost)} · Ajustes ${money(t.adjust)} · Venda ${money(t.sale)} · Margem ${(((t.sale - t.cost) * 100) / t.sale).toFixed(2)}%` : ""}</details>
- <div class=bar>${!d.classId && !r.revoked_at ? '<button type=button class=danger data-revoke-choice="' + n + '">Revogar link</button>' : ""}
+ <div class=bar>${linkButtons(r, n)}${!d.classId && !r.revoked_at ? '<button type=button class=danger data-revoke-choice="' + n + '">Revogar link</button>' : ""}
  ${r.status >= 3 && r.status < 6 ? '<button type=button data-step="' + n + '">' + ["Iniciar revisão", "Disponibilidade revisada", "Confirmar pedido"][r.status - 3] + "</button>" : r.status === 6 && !s.deals.some((x) => x.id === r.id || x.choiceId === r.id) ? '<button type=button data-step="' + n + '">Importar pedido confirmado</button>' : ""}</div></article>`;
     })
     .join("");
@@ -791,6 +813,7 @@ async function familyOrders() {
     () => {},
     "Fechar",
   );
+  bindLinks(rows);
   drawPhotos($("form"));
   for (const b of $("form").querySelectorAll(
     "[data-step],[data-revoke-choice]",

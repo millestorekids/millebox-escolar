@@ -190,6 +190,7 @@ document.addEventListener("click", async (e) => {
             })),
           };
         s.suppliers.push({ id, name: "Loja de teste", minimum: 500 });
+        if(window.milleboxTest.quoteControls) s.clients.push({id:uid(),name:"Família de teste"});
         s.lists.push(l);
         s.selected = l.id;
         s.current = id;
@@ -197,6 +198,10 @@ document.addEventListener("click", async (e) => {
         go(6);
         return partialBudget();
       }
+      case "deleteQuote":
+      case "refreshQuote":
+      case "copyQuote":
+        return quoteAction(op,k);
       case "approval":
         return makeFamily(find(s.deals, k));
       case "fileBudget": {
@@ -311,14 +316,14 @@ document.addEventListener("click", async (e) => {
             if (!usableVariants(i).includes(v)) return openVariants(i);
             setSupplierPick(i, variantStore(v), v.id);
           } else setSupplierPick(i, id, "");
-          save("Seleção de variação atualizada");
+          markQuotes();save("Seleção de variação atualizada");
           render();
           return openVariants(i);
         }
         if (op === "photos") return openPhotos(i, v);
         if (op === "toggleV") {
           v.active = !v.active;
-          save("Status da variação atualizado");
+          markQuotes();save("Status da variação atualizado");
           return openVariants(i);
         }
         return editVariant(i, v, op === "cloneV");

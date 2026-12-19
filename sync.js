@@ -114,7 +114,10 @@ function losesPendingPhotos(before, after) {
 }
 function losesQuotes(before, after) {
   if (losesPendingPhotos(before, after)) return true;
-  if (names.some((k) => before[k].length && !after[k].length)) return true;
+  if (names.some(k=>before[k].length&&!after[k].length&&!(
+    k==="deals" && Array.isArray(after.deletedQuoteIds) &&
+    before.deals.every(d=>[0,1].includes(stage(d))&&!d.ledger&&!d.choice&&!d.dispatch&&after.deletedQuoteIds.includes(d.id))
+  ))) return true;
   const lists = new Map(after.lists.map((l) => [l.id, l]));
   return before.lists.some((l) => {
     const items = new Map((lists.get(l.id)?.items || []).map((i) => [i.id, i]));
@@ -343,6 +346,7 @@ async function sync() {
     box.lastSync = Date.now();
     cloud = box.pending ? "" : "Sincronizado com sucesso";
     if (!alreadyConfirmed) persist();
+    if(window.milleboxTest.quoteControls && !box.pending) scheduleQuotes();
     if (
       !failed &&
       !box.pending &&

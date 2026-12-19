@@ -69,6 +69,7 @@ function smartBudget() {
         list: l.id,
         client: v.client || "",
         ...quoteTerms(a),
+        ...quoteSource(l,a.lines,v),
         student: v.student.trim(),
         lines: structuredClone(a.lines),
         cost,
@@ -125,7 +126,7 @@ function proposalText(d) {
   return [
     "MilleBox Escolar • Orçamento",
     date(d.time),
-    ...d.lines.map((i) => i.qty + " × " + i.name),
+    ...printedLines(d),
     ...(d.omitted?.length ? [omittedText(d)] : []),
     "Total " + money(d.sale),
     "Sujeito à disponibilidade. Pagamento manual após confirmação.",

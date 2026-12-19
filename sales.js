@@ -113,6 +113,7 @@ function plan(ps, manual, prepared) {
     groups.set(p, g);
     lines.push({
       id: p.id,
+      ...(window.milleboxTest.quoteControls ? {itemId:i.id} : {}),
       store: p.name,
       name: i.options ? labelOption(i.options[p.id]) : i.name,
       ...(i.options ? { variantId: i.options[p.id].id } : {}),
@@ -140,13 +141,13 @@ function plan(ps, manual, prepared) {
     groups,
   };
 }
-function scenarios(items = list().items) {
-  const ps = comparisonStores(),
-    prepared = items.map((i) => variantItem(i, ps)),
+function scenarios(items = list().items, source = list()) {
+  const ps = comparisonStores(source),
+    prepared = items.map((i) => variantItem(i, ps, source)),
     single = ps.map((p) => plan([p], false, prepared)),
     split = plan(ps, false, prepared),
     mix = plan(ps, true, prepared),
-    id = list().budgetStore;
+    id = source.budgetStore;
   const selected = id
     ? single[ps.findIndex((p) => p.id === id)] || plan([], false, prepared)
     : mix;
@@ -539,8 +540,8 @@ const costs = {
   discount: "Desconto ao cliente",
   other: "Outros custos",
 };
-function calc(items) {
-  return scenarioTotals(scenarios(items).selected);
+function calc(items, source = list()) {
+  return scenarioTotals(scenarios(items, source).selected, source);
 }
 function scenarioTotals(a, source = list()) {
   const f = source.finance || {};
@@ -664,10 +665,11 @@ function proposalFields() {
           "",
         )
       : "") +
+    displayFields() +
     '<p>Salve pelo nome do aluno. Depois, abra o orçamento para gerar o link de aprovação.</p><p id="budgetError" role="alert"></p>'
   );
 }
-function quoteTerms(a) {
+function quoteTerms(a, source=list()) {
   const minimums = [...a.groups]
     .filter(([, g]) => g.short)
     .map(([p]) => p.name + " · " + money(cents(p.minimum)));
@@ -675,7 +677,7 @@ function quoteTerms(a) {
     minimums,
     terms: {
       products: a.products,
-      margin: Number(list().finance.margin || 0),
+      margin: Number(source.finance.margin || 0),
       vendors: Object.fromEntries(
         [...a.groups].map(([p, g]) => [
           p.id,
@@ -811,6 +813,7 @@ function partialBudget(lead) {
       }
       s.deals.unshift({
         ...result,
+        ...quoteSource(l,result.lines,v),
         id: uid(),
         client: client?.id || "",
         student: lead ? lead.contact.name : v.student.trim(),
@@ -853,6 +856,7 @@ function budget() {
         client: v.client || "",
         student: v.student.trim(),
         ...quoteTerms(a),
+        ...quoteSource(source,a.lines,v),
         id: uid(),
         name: list().name,
         list: list().id,
@@ -899,7 +903,7 @@ function deals() {
         panel(
           esc(d.student) + " · " + money(d.sale),
           `${esc(find(s.clients, d.client)?.name || "Sem vínculo")} · ${esc(d.name)} · ${date(d.time)}
- <p>${esc(d.state)}${d.shopMode ? " · Loja · "+esc(d.shopMode) : ""}</p>${d.omitted?.length ? "<p>" + esc(omittedText(d)).replaceAll("\n", "<br>") + "</p>" : ""}${stage(d) >= 0 && stage(d) < 7 ? button("WhatsApp", "message:deal:" + d.id, "soft") : ""}${d.minimums?.length ? "<p>Mínimo para compra consolidada · " + esc(d.minimums.join(", ")) + "</p>" : ""}${page === 6 ? button("Link de aprovação", "approval:" + d.id) + button("Baixar orçamento", "fileBudget:" + d.id, "soft") : ""}${d.sentQuote ? "<details><summary>Orçamento enviado · " + money(d.sentQuote.sale) + "</summary>" + d.sentQuote.lines.map((x) => "<p>" + esc(x.qty + " × " + x.name) + "</p>").join("") + "</details>" : ""}${smartDetails(d)}${page === 7 ? receiptButton(d) + deliveryCard(d) : ""}<details><summary>Materiais</summary>${d.lines.map((i) => `<div>${esc(i.store)} · ${esc(i.qty)} × ${esc(i.name)}</div>`).join("")}</details>${button("Atualizar status", "stage:" + d.id)}`,
+ <p>${esc(d.state)}${d.shopMode ? " · Loja · "+esc(d.shopMode) : ""}</p>${d.omitted?.length ? "<p>" + esc(omittedText(d)).replaceAll("\n", "<br>") + "</p>" : ""}${stage(d) >= 0 && stage(d) < 7 ? button("WhatsApp", "message:deal:" + d.id, "soft") : ""}${d.minimums?.length ? "<p>Mínimo para compra consolidada · " + esc(d.minimums.join(", ")) + "</p>" : ""}${page === 6 ? button("Link de aprovação", "approval:" + d.id) + button("Baixar orçamento", "fileBudget:" + d.id, "soft") + quoteButtons(d) : ""}${d.sentQuote ? "<details><summary>Orçamento enviado · " + money(d.sentQuote.sale) + "</summary>" + d.sentQuote.lines.map((x) => "<p>" + esc(x.qty + " × " + x.name) + "</p>").join("") + "</details>" : ""}${smartDetails(d)}${page === 7 ? receiptButton(d) + deliveryCard(d) : ""}<details><summary>Materiais</summary>${d.lines.map((i) => `<div>${esc(i.store)} · ${esc(i.qty)} × ${esc(i.name)}</div>`).join("")}</details>${button("Atualizar status", "stage:" + d.id)}`,
         ),
       )
       .join("") +
