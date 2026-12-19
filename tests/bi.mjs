@@ -49,3 +49,37 @@ assert.equal((await call()).code, 429);
 console.log(
   "OK Gemini simulado, sessão, operador, restrição de dados e limite",
 );
+const buy = {
+  purchase: 5000,
+  freight: 0,
+  discount: 0,
+  suppliers: 1,
+  missing: 0,
+  belowMinimum: 1,
+  units: 2,
+  budget: 0,
+  savings: 0,
+  confirmed: 0,
+  priority: 0,
+};
+const buyerCall = (body) =>
+  handler(
+    {
+      method: "POST",
+      headers: { authorization: "Bearer mock" },
+      query: { mode: "buyer" },
+      body,
+    },
+    {
+      setHeader() {},
+      status(code) {
+        return { json: (out) => ({ code, out }) };
+      },
+    },
+  );
+assert.equal((await buyerCall({ ...buy, student: "X" })).code, 400);
+assert.equal((await buyerCall({ ...buy, purchase: "free" })).code, 400);
+uid = "buyer";
+process.env.MB_BI_USER_IDS = "buyer";
+assert.equal((await buyerCall(buy)).code, 200);
+console.log("OK agente, contrato numérico e autorização");

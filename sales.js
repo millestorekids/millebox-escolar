@@ -89,6 +89,9 @@ function offers(i, ps = comparisonStores()) {
     )
     .sort((a, b) => i.prices[a.id] - i.prices[b.id]);
 }
+function supplierDiscount(p,subtotal){
+  return subtotal >= cents(p.threshold) ? Math.round((subtotal * (+p.discount || 0)) / 100) : 0;
+}
 function plan(ps, manual, prepared) {
   const groups = new Map(),
     lines = [];
@@ -122,10 +125,7 @@ function plan(ps, manual, prepared) {
     g.short = g.subtotal < cents(p.minimum);
     g.blocked = p.delivery === "Sem entrega" && p.pickup === "Sem retirada";
     if (g.blocked) valid = false;
-    g.discount =
-      g.subtotal >= cents(p.threshold)
-        ? Math.round((g.subtotal * (+p.discount || 0)) / 100)
-        : 0;
+    g.discount = supplierDiscount(p,g.subtotal);
     g.extra = cents(p.freight) + cents(p.trip);
     products += g.subtotal - g.discount;
     extra += g.extra;

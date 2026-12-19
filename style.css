@@ -844,3 +844,20 @@ dialog:has(#cloudReport) {width:min(96%,1280px)}
 .biBar div,.biBar i {height:14px;border-radius:4px;background:#eef3f5;display:block}
 .biBar i {background:#148077}
 #biAdvice {white-space:pre-line}
+
+#buyer {font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#buyer .biIntro {background:linear-gradient(112deg,#103e4a,#116f68);color:white;padding:22px}
+#buyer .biIntro small {color:#ffda78;letter-spacing:.12em}
+#buyer .biIntro h2 {margin:6px 0;color:white}
+#buyer .bar {justify-content:space-between;flex-wrap:wrap}
+#buyer .biScroll {max-width:100%;overflow:auto;max-height:480px}
+#buyer th {background:#e4f4f0;position:sticky;top:0}
+#buyer td:first-child {min-width:130px;white-space:normal}
+#buyer td:not(:first-child) {text-align:right}
+#buyer .grid {margin:12px 0}
+#buyerOptions[hidden] {display:none}
+#buyer .buyerHero {border-left:5px solid var(--green);background:#f1fbf8}
+#buyer .buyerHero b {display:block;font-size:30px;color:var(--ink)}
+#buyer .buyerWarn {background:#fff2cf;padding:10px;border-radius:8px}
+#buyerInsight {white-space:pre-line}
+#buyerInsight:not(:empty) {background:white;padding:16px;border-radius:12px}

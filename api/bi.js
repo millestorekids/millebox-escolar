@@ -20,12 +20,28 @@ module.exports = async function handler(req, res) {
   if (req.method !== "POST") return fail(405);
   const auth = req.headers.authorization || "";
   if (!/^Bearer [\w.-]+$/.test(auth)) return fail(401);
+  const buyer = req.query?.mode === "buyer";
+  const allowedFields = buyer
+    ? [
+        "purchase",
+        "freight",
+        "discount",
+        "suppliers",
+        "missing",
+        "belowMinimum",
+        "units",
+        "budget",
+        "savings",
+        "confirmed",
+        "priority",
+      ]
+    : fields;
   const data = req.body;
   if (
     !data ||
     typeof data !== "object" ||
-    Object.keys(data).length !== fields.length ||
-    fields.some((k) => !Number.isSafeInteger(data[k]))
+    Object.keys(data).length !== allowedFields.length ||
+    allowedFields.some((k) => !Number.isSafeInteger(data[k]))
   )
     return fail(400);
   const key = process.env.GEMINI_API_KEY,
@@ -65,9 +81,11 @@ module.exports = async function handler(req, res) {
             {
               parts: [
                 {
-                  text:
-                    "Como analista de materiais escolares, sugira três ações curtas em português brasileiro a partir destes indicadores. Valores em centavos, apresente reais. sales e cost são vendas e custos previstos, profit é lucro realizado em entregas, contribution é contribuição estimada, buying é custo de compras confirmadas, gap é capital a cobrir, pending é custo aguardando pagamento, forecast é demanda potencial. quotes, converted, orders e open são contagens de propostas, convertidas, vendas e propostas abertas. Não invente tendências nem metas. Sem dados, indique o que registrar. " +
-                    JSON.stringify(data),
+                  text: buyer
+                    ? "Atue como agente de compras escolares. Em até três passos curtos em português brasileiro, explique a prioridade e os riscos do plano e sugira uma abordagem de negociação. Use só estes agregados. Valores em centavos, converta em reais. purchase é o custo dos itens cobertos, já com freight e discount. suppliers indica lojas, missing materiais sem oferta, belowMinimum lojas abaixo do mínimo informativo, units unidades. budget zero significa sem limite informado. savings é economia contra loja única com cobertura equivalente, -1 significa sem comparação. priority 1 prioriza menos lojas, 0 menor custo. confirmed 1 significa pedidos já aprovados, com custos brutos e logística a confirmar, sem trocar produtos. Não declare que executou ações nem invente dados. " +
+                      JSON.stringify(data)
+                    : "Como analista de materiais escolares, sugira três ações curtas em português brasileiro a partir destes indicadores. Valores em centavos, apresente reais. sales e cost são vendas e custos previstos, profit é lucro realizado em entregas, contribution é contribuição estimada, buying é custo de compras confirmadas, gap é capital a cobrir, pending é custo aguardando pagamento, forecast é demanda potencial. quotes, converted, orders e open são contagens de propostas, convertidas, vendas e propostas abertas. Não invente tendências nem metas. Sem dados, indique o que registrar. " +
+                      JSON.stringify(data),
                 },
               ],
             },
