@@ -175,3 +175,21 @@ Para validar, execute o build do Preview e tests/flex.py com Playwright, Chromiu
 ### Loja Virtual após a V3.1.1
 
 No Preview da loja, use Orçamentos → Loja virtual → Usar lista da nuvem. A leitura utiliza a conta autenticada. Abra a vitrine em outra aba do mesmo perfil privado e preencha contatos fictícios. A solicitação e o pedido da loja ficam nesse perfil durante a simulação. A aprovação do orçamento interativo permanece no fluxo de Escolhas das famílias. A migração 008 não é necessária para este Preview.
+
+### V3.3 — Inteligência comercial
+
+Acesse Inteligência comercial no painel ou em Mais no celular. O Preview exclusivo da branch feature/v33-bi consulta a última revisão do usuário autenticado com filtro de proprietário, RLS e GET sem cache. A revisão e o horário aparecem no topo. A consulta lê listas, escolas, fornecedores, histórico e negócios em memória. Não grava no Supabase nem restaura a base no navegador. Atualizar faz nova consulta e limpa os filtros. Use um aparelho privado e proteja o CSV baixado. A exportação contém indicadores, filtros e tabelas, sem contatos de famílias.
+
+Para conferir, selecione todas as datas e compare Faturamento e Lucro estimado com o Financeiro da mesma revisão. Vendas usam estágios Confirmado até Entregue. Os filtros usam a data de criação em São Paulo e o status atual. O lucro realizado considera apenas entregas com custo real. A contribuição é uma estimativa que trata o custo previsto como variável e deduz taxas percentuais adicionais. Evite contar taxas em duplicidade. A conversão exclui cancelamentos e a Loja Virtual. Mede a proporção de registros que chegaram pelo menos a Aguardando pagamento, sem reconstruir um histórico de etapas. Pedidos importados sem proposta anterior podem elevar a taxa.
+
+A classificação por composição usa fornecedores efetivamente presentes nas linhas. Pedidos de uma loja entram nessa loja, mesmo quando originados no Mix. Pedidos com várias lojas entram no Mix. O ranking de fornecedores soma apenas os custos brutos de suas linhas. A seção Fornecedor ou Mix usa as cotações válidas de hoje e considera escola e série. As demais vendas seguem os filtros do período. O histórico de preços compara registros datados do Banco de preços por produto e fornecedor. Capital a cobrir é o custo previsto de compras confirmadas menos os recebimentos registrados nesses pedidos, com piso zero. A demanda potencial pondera o custo das propostas abertas pela conversão observada. Não considera saldo bancário, prazos ou sazonalidade.
+
+A análise opcional do Gemini usa a função Vercel api/bi.js. Configure GEMINI_API_KEY como segredo exclusivo do servidor e MB_BI_USER_IDS com os UUIDs de usuários autorizados separados por vírgula no ambiente Preview da branch. MB_BI_MODEL é opcional. Faça redeploy após configurar. O servidor verifica a sessão no Supabase e a lista de acesso. Só aceita os doze totais inteiros definidos em api/bi.js. A consulta ao modelo só ocorre ao clicar, pode ter custo e possui intervalo de 15 segundos por usuário por instância. As recomendações locais independem das credenciais. Não reutilize a chave pública do Supabase como chave Gemini.
+
+Validação com Node e Chromium
+```sh
+VERCEL_ENV=preview VERCEL_GIT_COMMIT_REF=feature/v33-bi node preview.mjs
+node tests/bi.mjs
+python tests/bi.py
+```
+Sem migração para BI. Rollback pelo deployment anterior. A branch usa como base a V3.2 do PR 22. Verifique a integração desse PR e o deployment efetivo da loja antes de promover a V3.3.

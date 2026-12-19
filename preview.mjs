@@ -52,6 +52,7 @@ client.flexible = client.quotePreview || (client.choicesEnabled && process.env.M
 client.budgetDemo = !client.syncEnabled && process.env.VERCEL_ENV === "preview" && process.env.VERCEL_GIT_COMMIT_REF === "fix/orcamento-aluno";
 client.mapReadOnly = !client.syncEnabled && process.env.VERCEL_ENV === "preview" && process.env.VERCEL_GIT_COMMIT_REF === "fix/mapa-fornecedores";
 client.teamSync = client.syncEnabled && process.env.MB_TEAM_SYNC === "006";
+client.biPreview = !client.syncEnabled && process.env.VERCEL_ENV==="preview" && process.env.VERCEL_GIT_COMMIT_REF==="feature/v33-bi";
 const config = "window.milleboxTest=" + JSON.stringify(client);
 const assets = [
   "style.css",
@@ -75,6 +76,7 @@ const assets = [
   "smart.js",
   "purchases.js",
   "messages.js",
+  "bi.js",
   "start.js",
   "prices.js",
   "requests.js",

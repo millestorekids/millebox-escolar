@@ -542,8 +542,8 @@ const costs = {
 function calc(items) {
   return scenarioTotals(scenarios(items).selected);
 }
-function scenarioTotals(a) {
-  const f = list().finance || {};
+function scenarioTotals(a, source = list()) {
+  const f = source.finance || {};
   const cost =
     a.total +
     Object.keys(costs)
