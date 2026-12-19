@@ -27,15 +27,22 @@ const call = async (op, p = {}) =>
       JSON.stringify(p),
     ])
   ).rows[0].x;
+await db.exec(`reset role; alter table auth.users add email text, add email_confirmed_at timestamptz;
+update auth.users set email=id::text||'@example.org', email_confirmed_at=now();
+`);
+await db.exec(fs.readFileSync("migrations/013_team_invites.sql", "utf8"));
+const invite = async (op, p = {}) =>
+  (await db.query("select public.mb_invites($1,$2) x", [op, JSON.stringify(p)]))
+    .rows[0].x;
 if (process.argv.includes("--bridge")) {
   const { createInterface } = await import("node:readline");
   console.log(JSON.stringify([a, b, c]));
   for await (const line of createInterface({ input: process.stdin })) {
-    const { who, op, params } = JSON.parse(line);
+    const { who, op, params, invitations } = JSON.parse(line);
     try {
       assert([a, b, c].includes(who));
       await user(who);
-      console.log(JSON.stringify({ data: await call(op, params) }));
+      console.log(JSON.stringify({ data: await (invitations ? invite : call)(op, params) }));
     } catch {
       console.log(JSON.stringify({ error: true }));
     }
@@ -105,4 +112,43 @@ assert.equal(
 console.log(
   "OK 010 • RLS, isolamento, permissões, revogação, concorrência, auditoria e base anterior",
 );
+await db.exec(`reset role; update auth.users set email_confirmed_at=null where id='${b}'`);
+await user(null);
+await assert.rejects(invite("inbox"));
+await user(a);
+const company = (await call("create", { name: "Convites" })).id;
+const offer = { company, email: b + "@EXAMPLE.org", access: "viewer" };
+await assert.rejects(invite("create", { ...offer, access: "owner" }));
+const token = await invite("create", offer);
+await assert.rejects(invite("create", offer));
+await user(b);
+await assert.rejects(invite("accept", token));
+await db.exec("reset role;update auth.users set email_confirmed_at=now()");
+await user(c);
+await assert.rejects(db.query("select * from mb_saas.invites"));
+assert.deepEqual(await invite("inbox"), []);
+for (const op of ["list", "create", "accept", "cancel", "decline"])
+  await assert.rejects(invite(op, { ...token, ...offer }));
+await user(b);
+assert.equal((await invite("inbox")).length, 1);
+await invite("accept", { ...token, access: "editor" });
+await assert.rejects(invite("accept", token));
+assert.equal((await call("list")).find((v) => v.id === company).role, "viewer");
+await user(a);
+await call("remove", { id: company, member: b });
+for (const op of ["cancel", "decline", "expire", "manual"]) {
+  const t = await invite("create", offer);
+  if (op === "cancel") await invite(op, t);
+  if (op === "manual") {
+    await call("grant", { id: company, member: b, access: "editor" });
+    await call("remove", { id: company, member: b });
+  }
+  if (op === "expire")
+    await db.exec("reset role;update mb_saas.invites set expires=now()");
+  await user(b);
+  if (op === "decline") await invite(op, t);
+  await assert.rejects(invite("accept", t));
+  await user(a);
+}
+console.log("OK 013");
 await db.close();

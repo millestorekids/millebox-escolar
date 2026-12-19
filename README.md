@@ -284,3 +284,13 @@ A branch feature/v402-orcamentos tem simulação local. No Preview, abra Orçame
 **Rollback**. Retire MB_QUOTE_RELEASE e refaça o deploy mantendo o frontend compatível com as versões dos links e a migração 012. Suspenda a gestão com `revoke execute on function public.mb_quote_manage(text,jsonb) from authenticated;` se necessário. Não restaure as funções antigas diretamente sobre propostas novas, pois isso retiraria os filtros de preços e o controle de versão. Preserve a tabela privada e os registros de aprovação.
 
 Testes com Chromium e PostgreSQL local, autenticação simulada e Playwright. Execute o build com `VERCEL_ENV=preview VERCEL_GIT_COMMIT_REF=feature/v402-orcamentos node preview.mjs`, depois `python tests/quote_controls.py`, `python tests/family_partial.py`, `python tests/partial.py`, `python tests/primary.py` e `python tests/mix.py`.
+
+### V4.0 · Convites de equipe por e-mail
+
+No Preview da branch `feature/v40-convites`, entre pela página inicial, crie uma empresa fictícia e abra **Equipe e histórico → Convidar por e-mail**. Escolha a permissão, crie e reabra a equipe. Use **Simular destinatário** para aceitar ou recusar. Os convites e as equipes do ensaio ficam no navegador por conta. Use dados fictícios. O login continua exigindo uma conta existente.
+
+Após homologação e autorização, aplique uma única vez [013](migrations/013_team_invites.sql) após a 010. Defina `MB_INVITE_RELEASE=invites-013` em Production e refaça o deploy. Em `/equipes.html`, o proprietário cria o convite e usa **Abrir e-mail para envio** para revisar e enviar no aplicativo de correio. Pode reabrir a mensagem enquanto o convite estiver pendente. O destinatário entra na mesma página com a conta de e-mail confirmado e aceita ou recusa. Não há cadastro automático. O convite aparece mesmo sem envio do e-mail. O link é genérico e não concede acesso.
+
+Até dez convites pendentes e dez membros por empresa. Validade de sete dias. O e-mail sai da tabela ao responder, revogar ou conceder acesso manualmente. Expirados ficam invisíveis e são removidos ao criar outro convite na empresa. Para limpeza periódica pelo administrador use `delete from mb_saas.invites where expires <= now();`. A auditoria registra a ação e os identificadores. O perfil de indicadores vê apenas os indicadores da empresa. O editor altera dados compartilhados.
+
+Rollback: desative a variável, refaça o deploy e execute `revoke execute on function public.mb_invites(text,jsonb) from authenticated;`. Para reativar, conceda EXECUTE à mesma role. Acessos já aceitos continuam válidos e podem ser removidos em Equipe. O fluxo por UUID permanece disponível. Não execute novamente a 013.

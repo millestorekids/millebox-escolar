@@ -99,6 +99,7 @@ async function prepareWorkspace() {
   if (orgAuto && tenant) startOrgSync();
 }
 const orgLabels = {
+  invite_create:"Convite criado", invite_accept:"Convite aceito", invite_decline:"Convite recusado", invite_cancel:"Convite revogado",
   owner: "Proprietário",
   editor: "Editor",
   viewer: "Somente indicadores",
@@ -147,6 +148,7 @@ async function mountCompanies() {
           );
         })
         .join("");
+    if(window.milleboxTest.teamInvites && orgOnline) void mountInvites(root);
     root.onclick = async (e) => {
       const b = e.target.closest("[data-org]");
       if (!b || b.disabled) return;
@@ -230,6 +232,7 @@ async function mountCompanies() {
                   `<p>${date(ev.stamp)} · ${orgLabels[ev.action]} ${esc(ev.target)}<br><small>${esc(ev.actor)}</small></p>`,
               )
               .join("");
+          if(window.milleboxTest.teamInvites) void mountInvites(area,id);
           return;
         }
         if (op === "remove") {
