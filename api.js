@@ -1,7 +1,7 @@
 const URLBASE = window.milleboxTest?.url || "";
 const aiOnly =
   window.milleboxTest?.syncEnabled !== true &&
-  URLBASE === "https://jgscnjvsaekxzddyxjdh.supabase.co";
+  (window.milleboxTest?.saasPreview || URLBASE === "https://jgscnjvsaekxzddyxjdh.supabase.co");
 let session = null,
   timer = null,
   busy = false;
@@ -45,6 +45,7 @@ async function refresh() {
 async function req(path, opts = {}) {
   if (
     aiOnly &&
+    !(window.milleboxTest.saasCloud && path==="/rest/v1/rpc/mb_workspace" && opts.method==="POST") &&
     !(window.milleboxTest.quotePreview && path==="/rest/v1/rpc/mb_pilot009_admin" && opts.method==="POST") &&
     !(window.milleboxTest.schoolPilot && path === "/rest/v1/rpc/mb_school_admin" && opts.method === "POST") &&
     ![

@@ -22,6 +22,7 @@ if (!/^sb_publishable_[a-zA-Z0-9_-]+$/.test(client.key))
 client.choicesEnabled =
   production && client.parentsEnabled && client.portalEnabled &&
   (process.env.MB_CHOICES_RELEASE ?? "choices-005") === "choices-005";
+client.saasPreview = process.env.VERCEL_ENV==="preview" && process.env.VERCEL_GIT_COMMIT_REF==="feature/v40-saas";
 if (!production && process.env.MB_TEST_URL) {
   const { MB_TEST_URL: url, MB_TEST_PUBLIC_KEY: key } = process.env;
   if (
@@ -30,7 +31,8 @@ if (!production && process.env.MB_TEST_URL) {
     !/^sb_publishable_[a-zA-Z0-9_-]+$/.test(key)
   )
     throw Error("Projeto de teste inválido");
-  Object.assign(client, {
+  if(client.saasPreview) Object.assign(client,{url,key});
+  else Object.assign(client, {
     url,
     key,
     syncEnabled: true,
@@ -54,6 +56,7 @@ client.mapReadOnly = !client.syncEnabled && process.env.VERCEL_ENV === "preview"
 client.teamSync = client.syncEnabled && process.env.MB_TEAM_SYNC === "006";
 client.biPreview = !client.syncEnabled && process.env.VERCEL_ENV==="preview" && process.env.VERCEL_GIT_COMMIT_REF==="feature/v33-bi";
 client.buyerPreview = !client.syncEnabled && process.env.VERCEL_ENV==="preview" && process.env.VERCEL_GIT_COMMIT_REF==="feature/v34-agente";
+client.saasCloud = client.saasPreview && !!process.env.MB_TEST_URL && process.env.MB_SAAS_RELEASE==="pilot-010";
 const config = "window.milleboxTest=" + JSON.stringify(client);
 const assets = [
   "style.css",
@@ -79,6 +82,7 @@ const assets = [
   "messages.js",
   "bi.js",
   "buyer.js",
+  "saas.js",
   "start.js",
   "prices.js",
   "requests.js",

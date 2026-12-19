@@ -205,3 +205,26 @@ Para homologar, escolha uma lista cotada em mais de uma loja, alterne prioridade
 **Análise opcional do Gemini** usa a mesma função protegida do BI e requer GEMINI_API_KEY e MB_BI_USER_IDS no servidor para este Preview. Sem esses parâmetros o planejamento local funciona. Ao clicar, somente quantidades e valores agregados em centavos, contagens e códigos de prioridade e modo entram na análise. Não envie credenciais pelo chat. O texto da IA é consultivo e não altera o plano calculado.
 
 **Validação e reversão**. Execute `VERCEL_ENV=preview VERCEL_GIT_COMMIT_REF=feature/v34-agente node preview.mjs`, `python tests/buyer.py` e `node tests/bi.mjs`. Chromium e Gemini usam respostas simuladas nos testes do agente. Sem migração SQL. Desative o Preview ou restaure o deployment anterior para reverter.
+
+## V4.0 · piloto de empresas e equipe
+
+Apenas o Preview da branch `feature/v40-saas` habilita Empresas e equipe. Entre com uma conta Supabase válida. O perfil e a senha continuam vinculados à conta real. Use dados fictícios e dispositivo privado. A simulação local não concede permissões reais, não lê o cadastro anterior e não compartilha registros entre navegadores. O rascunho pessoal é separado. O seletor fica no topo do painel e em Mais no celular.
+
+1. Crie duas empresas. Abra a primeira e cadastre um fornecedor fictício.
+2. Troque para a segunda, confira a lista vazia e volte à primeira. Confira também após recarregar.
+3. Em Equipe e histórico, inclua um nome fictício, troque a permissão usando o mesmo nome e remova. Confira os eventos.
+4. Limites do piloto de cinco empresas por proprietário, dez membros por empresa e trinta ações exibidas. Não inclui cobrança, onboarding público, portais externos multiempresa nem migração das bases existentes.
+
+### Integração opcional em banco isolado
+
+Nenhum SQL necessário para simular. Para o piloto integrado, revisar e aplicar uma vez migrations/010_saas.sql em Supabase de teste, configurar MB_TEST_URL e MB_TEST_PUBLIC_KEY desse projeto no build isolado e habilitar MB_SAAS_RELEASE=pilot-010 somente no Preview da branch. O build padrão aponta ao serviço de autenticação atual. Não ativar no banco operacional. A função permite a qualquer conta autenticada criar empresas no piloto. A autorização fica na RPC e o esquema privado usa RLS sem acesso direto. Um proprietário gerencia membros pelo UUID de uma conta existente. Validar o UUID antes de conceder acesso. Editor lê e publica, leitor vê apenas contagens e nome. Publicar revisão envia o conjunto de registros da empresa até 4 MB, sem arquivos. Em conflito preserve a cópia local e concilie antes de republicar. Revogar impede novas consultas e gravações, sem apagar cópias já acessadas no dispositivo. Validar retenção, convites, saneamento de registros compartilhados e isolamento dos serviços auxiliares antes de dados reais.
+
+Rollback do piloto por remoção da variável e novo deploy ou retorno ao deploy anterior. Preserve tabelas e cópias locais. Para suspender a API integrada, execute como administrador do banco de teste `revoke execute on function public.mb_workspace(text,jsonb) from authenticated;`. Não há alteração nos dados legados.
+
+Testes com Chromium e Playwright em Python e @electric-sql/pglite instalado para Node.
+
+```sh
+VERCEL_ENV=preview VERCEL_GIT_COMMIT_REF=feature/v40-saas node preview.mjs
+python tests/saas.py
+node tests/saas.mjs
+```

@@ -102,7 +102,7 @@ async function shopFromCloud(b) {
 }
 
 function shopScope() {
-  const key = "shopScope:" + session.user.id;
+  const key = "shopScope:" + session.user.id + (window.milleboxTest.saasPreview ? ":"+(tenant?.id||"personal") : "");
   if (!localStorage.getItem(key)) localStorage.setItem(key, uid());
   return localStorage.getItem(key);
 }

@@ -457,7 +457,7 @@ document.addEventListener("keydown", (e) => {
     e.target.closest("section").querySelector(".wide").click();
   }
 });
-if (!raw) persist();
+if (!raw && !window.milleboxTest.saasPreview) persist();
 boot();
 if ("serviceWorker" in navigator)
   navigator.serviceWorker
