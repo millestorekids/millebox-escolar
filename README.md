@@ -193,3 +193,15 @@ node tests/bi.mjs
 python tests/bi.py
 ```
 Sem migração para BI. Rollback pelo deployment anterior. A branch usa como base a V3.2 do PR 22. Verifique a integração desse PR e o deployment efetivo da loja antes de promover a V3.3.
+
+### V3.4 — Agente de compras
+
+Entre em **Agente de compras** pelo painel ou pelo menu Mais no celular. No Preview da branch feature/v34-agente, a consulta autenticada usa GET, filtro pelo usuário e RLS para carregar listas, fornecedores e negócios da revisão mais recente da conta. Confira o horário e a revisão no topo. Atualizar relê a nuvem e reinicia os filtros. A revisão consultada fica em memória. Nenhuma simulação salva o Mix, cria pedidos ou envia mensagens. Em produção, a tela utiliza o estado do aplicativo, inclusive alterações locais pendentes.
+
+**Simular lista** mantém as quantidades e principais de cada fornecedor. Só considera ofertas elegíveis de preço positivo, de lojas ativas e com entrega ou retirada. O agente prioriza a cobertura. Escolha menor custo ou menos fornecedores como segundo critério. Ele compara lojas individuais, o Mix, o menor preço por material e combinações geradas por busca em feixe. Cada estado acumula o subtotal por loja para recalcular descontos por faixa, frete e deslocamento. A busca mantém de 8 a 96 estados por etapa. Com poda, pode haver combinação melhor. Não divide uma linha entre lojas. Condições distintas do portal são consideradas separadamente. O limite financeiro serve de alerta. Pedidos mínimos são informativos. Compare custos de compra com a mesma cobertura. A simulação não inclui taxas internas, margem ou custos de entrega ao cliente.
+
+Para homologar, escolha uma lista cotada em mais de uma loja, alterne prioridades, preserve o Mix manual e simule a falta de uma loja. Confira as trocas, os itens descobertos e o CSV. Em **Consolidar pedidos confirmados**, a base são exatamente as linhas aprovadas de pedidos no status Confirmado. Aqui os custos são brutos. Reconfirme fretes e descontos por volume. Revise descrições antes de copiar mensagens ou compartilhar arquivos.
+
+**Análise opcional do Gemini** usa a mesma função protegida do BI e requer GEMINI_API_KEY e MB_BI_USER_IDS no servidor para este Preview. Sem esses parâmetros o planejamento local funciona. Ao clicar, somente quantidades e valores agregados em centavos, contagens e códigos de prioridade e modo entram na análise. Não envie credenciais pelo chat. O texto da IA é consultivo e não altera o plano calculado.
+
+**Validação e reversão**. Execute `VERCEL_ENV=preview VERCEL_GIT_COMMIT_REF=feature/v34-agente node preview.mjs`, `python tests/buyer.py` e `node tests/bi.mjs`. Chromium e Gemini usam respostas simuladas nos testes do agente. Sem migração SQL. Desative o Preview ou restaure o deployment anterior para reverter.
