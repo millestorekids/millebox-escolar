@@ -215,14 +215,14 @@ Em produção, abra Configurações → Empresas e equipe → Abrir piloto em ou
 3. Em Equipe e histórico, inclua um nome fictício, troque a permissão usando o mesmo nome e remova. Confira os eventos.
 4. Limites do piloto de cinco empresas por proprietário, dez membros por empresa e trinta ações exibidas. Não inclui cobrança, onboarding público, portais externos multiempresa nem migração das bases existentes.
 
-### Integração multiempresa · publicação manual
+### Integração multiempresa · sincronização automática
 
 Na operação principal, Configurações → Abrir empresas compartilhadas abre `/equipes.html` com login próprio. A rota `/empresas.html` permanece local. Nenhuma empresa herda registros existentes. Não há escrita automática nas tabelas legadas. O perfil de autenticação continua real e compartilhado com o restante do sistema.
 
 1. No SQL Editor do projeto correto com 002 e gestor já configurados, execute uma única vez [010](migrations/010_saas.sql). O script é transacional e cria esquema privado, três tabelas com RLS e uma RPC. O resultado esperado é INSTALADA com a contagem atual de gestores. Se já existir mb_saas, interrompa e confira a versão antes de qualquer alteração. Nenhuma nova variável da Vercel é necessária.
-2. Entre como gestor, crie duas empresas de teste, abra uma e cadastre um fornecedor fictício. Volte a Empresas e equipe e escolha Publicar revisão. O limite por publicação é de 4 MB. Fotos e arquivos permanecem locais. Use dispositivo privado.
+2. Entre como gestor, crie duas empresas de teste, abra uma e cadastre um fornecedor fictício. Aguarde a confirmação da revisão no cabeçalho. O limite por publicação é de 4 MB. Fotos e arquivos permanecem locais. Use dispositivo privado.
 3. A segunda conta Supabase deve abrir a mesma rota e informar seu UUID ao proprietário por canal privado. Confira a identidade. Em Equipe e histórico autorize primeiro Somente indicadores e confira que apenas o nome, contagens e revisão aparecem. Autorize Editor somente para pessoas de confiança que possam ler e alterar todos os registros da empresa.
-4. Na segunda conta recarregue e abra a empresa. Altere o fornecedor e publique. Confira no primeiro dispositivo após recarregar sem pendências. Uma revisão concorrente bloqueia a sobrescrita. Preserve as cópias e concilie os dados em caso de conflito.
+4. Na segunda conta recarregue e abra a empresa. Salve uma alteração no fornecedor e confira a atualização automática no primeiro dispositivo. Uma revisão concorrente bloqueia a sobrescrita. Preserve as cópias e concilie os dados em caso de conflito.
 5. Remova a permissão e confira com nova consulta na segunda conta. A revogação bloqueia novas leituras e publicações no servidor. Cópias e arquivos já obtidos continuam no dispositivo.
 
 Valide com registros fictícios antes de iniciar o uso real. Os portais externos, automações, arquivos compartilhados, convites por e-mail e migração da base anterior ficam fora desta entrega. O histórico registra ações e não recupera versões de dados. Faça backup antes de alterações relevantes.
@@ -263,6 +263,10 @@ Rollback pela Vercel para o deploy anterior. Antes de reverter, revogue os convi
 revoke execute on function public.mb_class_issue(jsonb) from authenticated;
 revoke execute on function public.mb_class_choices(text,text,jsonb) from anon, authenticated;
 ```
+
+### Sincronização automática multiempresa
+
+Em produção, /equipes.html usa a RPC 010 e dados compartilhados reais. Use empresas de teste. Alterações salvas em empresa ativa entram na fila local. O envio começa após 750 ms de pausa e a consulta de revisões ocorre a cada 10 segundos com a página visível, ao voltar ao app e ao reconectar. Para editar offline mantenha a sessão aberta. Fotos e rascunho pessoal continuam locais. Conflitos interrompem o envio. Compare as cópias antes de escolher a versão para toda a equipe. Não use duas abas para editar uma mesma empresa. O limite do conjunto continua 4 MB. Sem alteração de banco. Revisões manuais ainda não publicadas exigem escolha antes do envio. Para reverter, confira as pendências e restaure o deploy da V4.0.2 na Vercel. Teste com VERCEL_ENV=preview VERCEL_GIT_COMMIT_REF=feature/v40-autosync node preview.mjs e python tests/empresas.py.
 
 ### V4.0.2 · Fotos e revisão dos orçamentos
 
