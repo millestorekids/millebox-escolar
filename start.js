@@ -325,6 +325,8 @@ document.addEventListener("click", async (e) => {
       }
       case "proposals":
         return await reviewProposals();
+      case "classQuote":
+        return makeFamily(null, true);
       case "personal":
         return makeFamily();
       case "returns":

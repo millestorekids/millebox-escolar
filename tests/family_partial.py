@@ -1,4 +1,4 @@
-"""Chromium, RPCs reais da 005/009 em PGlite e autenticação simulada."""
+"""Chromium, RPCs reais da 005/009/011 em PGlite e autenticação simulada."""
 import json
 import subprocess
 from pathlib import Path
@@ -13,11 +13,16 @@ with subprocess.Popen(['node','tests/portal.mjs','--bridge'],stdin=subprocess.PI
     def route(r):
         url=urlsplit(r.request.url)
         if url.hostname=='fixture.vercel.app':
+            if url.path=='/escolhas':
+                return r.fulfill(path='dist/escolhas.html')
+            if url.path=='/config.js':
+                return r.fulfill(body=Path('dist/config.js').read_text()+';window.milleboxTest.choicesEnabled=true;',content_type='application/javascript')
             return r.fulfill(path=Path('dist')/Path(url.path).name)
         if url.path.startswith('/auth/'):
             return r.fulfill(json={'user':{'id':'demo','email':'test@example.invalid'},'access_token':'mock'})
-        assert url.path.endswith('/mb_choices_admin')
-        result=rpc('mb_choices_admin',r.request.post_data_json)
+        action=Path(url.path).name
+        assert action in ('mb_choices_admin','mb_class_issue','mb_class_choices')
+        result=rpc(action,r.request.post_data_json)
         r.fulfill(json=result.get('data',{}),status=400 if 'error' in result else 200)
     b=w.chromium.launch(executable_path='/usr/bin/chromium')
     p=b.new_page(service_workers='block',viewport={'width':390,'height':844})
@@ -30,7 +35,7 @@ with subprocess.Popen(['node','tests/portal.mjs','--bridge'],stdin=subprocess.PI
     p.wait_for_selector('#avatar')
     p.evaluate("""()=>{
       window.milleboxTest.choicesEnabled=true; window.milleboxTest.flexible=true;
-      const req0=req; req=(path,opts)=>path.endsWith('/mb_choices_admin')?
+      const req0=req; req=(path,opts)=>(path.endsWith('/mb_choices_admin')||path.endsWith('/mb_class_issue'))?
         fetch(URLBASE+path,opts).then(r=>{if(!r.ok)throw Error();return r.json()}):req0(path,opts);
       s.clients=[{id:'c',name:'Responsável'}];
       s.suppliers=[{id:'a',name:'Loja A',freight:5,minimum:500},{id:'b',name:'Loja B'}];
@@ -61,6 +66,60 @@ with subprocess.Popen(['node','tests/portal.mjs','--bridge'],stdin=subprocess.PI
     p.evaluate("async()=>{modal.close();convertChoice((await choicesAdmin('list'))[0])}")
     assert p.evaluate("s.deals[0].lines.length===1 && s.deals[0].lines[0].qty===1 && s.deals[0].sale===860")
     assert p.evaluate('list()')==before
+    p.evaluate("s.clients=[];box.pending=false;persist();go(6)")
+    p.click('[data-act=classQuote]')
+    assert not p.locator('#form [name=client]').count()
+    p.fill('#form [name=school]','Escola')
+    p.click('#form footer button:last-child')
+    link=p.input_value('#familyURL')
+    token=link.split('#turma-')[1]
+    p.keyboard.press('Escape')
+    def family(width):
+        page=b.new_page(viewport=dict(width=width,height=850),service_workers='block')
+        page.set_default_timeout(6000)
+        page.route('**/*',route)
+        page.goto('https://fixture.vercel.app/escolhas.html#turma-'+token)
+        page.wait_for_selector('#approve:enabled')
+        assert '24,20' in page.inner_text('#total')
+        assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
+        return page
+    def approve(page,student,phone):
+        page.fill('[name=adult]','Responsável '+student)
+        page.fill('[name=student]',student)
+        page.fill('#familyPhone',phone)
+        page.click('#approve:enabled')
+        page.get_by_text('Escolhas recebidas',exact=False).wait_for()
+    first=family(390)
+    first.locator('[data-remove]').last.click()
+    approve(first,'Aluno A','11999999991')
+    second=family(1280)
+    assert 'Aluno A' not in second.inner_text('body')
+    second.locator('.stepper button').first.click()
+    approve(second,'Aluno B','11999999992')
+    def group(op,**payload):
+        return rpc('mb_class_choices',dict(op=op,secret=token,payload=payload))
+    assert 'Aluno A' not in json.dumps(group('open'))
+    assert group('accept',adult='Teste',student='aluno a',phone='11999999991',picks=[[2],[1]],expected=2420)['data']['error']
+    assert 'accepted' not in group('accept',adult='Teste',student='Aluno C',phone='11999999993',picks=[[2],[1]],expected=1).get('data',{})
+    assert rpc('mb_choices',dict(op='open',secret=token,payload={}))['data']['error']
+    rows=p.evaluate("choicesAdmin('list')")
+    template=next(r for r in rows if r['snapshot'].get('collective'))
+    orders=[r for r in rows if r['snapshot'].get('classId')==template['id']]
+    assert len(orders)==2
+    assert sorted(r['response']['sale'] for r in orders)==[1220,2060]
+    p.evaluate("familyOrders()")
+    assert '2 aprovações' in p.inner_text('#form')
+    p.evaluate("modal.close()")
+    for order in orders:
+        for status in (3,4,5):
+            p.evaluate("v=>choicesAdmin('advance',v)",dict(id=order['id'],status=status))
+        p.evaluate("convertChoice",order)
+    assert sorted(p.evaluate("s.deals.filter(d=>d.classId).map(d=>d.student)"))==['Aluno A','Aluno B']
+    assert p.evaluate('s.clients.length')==2
+    p.evaluate("id=>choicesAdmin('revoke',{id})",template['id'])
+    assert group('open')['data']['error']
+    assert p.evaluate('list()')==before
+    print('OK turma, duas famílias, privacidade, totais, duplicidade, pedidos e revogação')
     p.evaluate("list().items.forEach(i=>i.prices={});makeFamily()")
     assert 'ao menos um item' in p.inner_text('#notice')
     print('OK parcial, frete, mínimo, foto excluída, link, escolha, aceite único, pedido e lista intacta')

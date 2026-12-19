@@ -244,3 +244,22 @@ python tests/empresas.py
 Em Orçamentos → Personalizar para família, o cenário atual (fornecedor ou Mix) define os itens com preço válido. Confira o total e expanda a relação de itens excluídos antes de emitir o link. O orçamento parcial indica a cobertura à família sem enviar os nomes dos materiais excluídos. Os custos fixos, a logística e os descontos continuam no cálculo. A lista permanece intacta. Uma cotação posterior exige um novo link para incluir os novos materiais. O pedido usa somente as escolhas aprovadas.
 
 Sem migração adicional. Para testar em ambiente isolado, gere o build de Preview e rode `python tests/family_partial.py` com Playwright, Chromium e PGlite disponíveis. Para reverter, restaure o deploy anterior na Vercel. Links emitidos permanecem no formato das migrações 005 e 009.
+
+### V4.0.1 · Orçamento coletivo por turma
+
+Requer 005 e 009 definitiva, as mesmas variáveis do orçamento interativo e a [migração 011](migrations/011_class_quotes.sql). Execute uma vez no SQL Editor. Espere INSTALADA e a quantidade de gestores atual. O script cria uma tabela privada com RLS e duas funções. A emissão é exclusiva do gestor. A integração multiempresa não é pré-requisito.
+
+Em Orçamentos, escolha a lista e o fornecedor ou Mix. Abra Link coletivo por turma, confira as exclusões, escola, turma e validade (1 a 30 dias). Copie o link na emissão, compartilhe no grupo correto e evite qualquer informação pessoal nas fotos e descrições. Quem tiver o link pode ver a oferta e enviar um pedido. A identidade é declarada, sem verificação por SMS. Confira o contato e a disponibilidade antes de confirmar. Não compartilhe links reais em logs, chamados ou capturas.
+
+Cada abertura começa com o orçamento original. A família pode ajustar quantidades, trocar opções, retirar e reincluir materiais da oferta. Responsável, aluno e celular brasileiro com DDD são obrigatórios. E-mail e observações são opcionais. O servidor recalcula o valor e bloqueia nova aprovação para o mesmo WhatsApp e nome de aluno normalizado naquele link. Para correções após aprovação, contate a equipe. Outro número ou outro nome pode gerar outra solicitação. A validade ou revogação interrompe novos envios e preserva os já recebidos.
+
+Em Escolhas das famílias, confira duas respostas independentes, revise os itens, avance até Confirmar pedido e confira o aluno e o contato em Clientes. O pagamento continua manual. A importação aproveita um cliente com os mesmos dados ou cria um novo. O link individual mantém a aprovação única. Cada resposta guarda uma cópia da proposta, por isso acompanhe o uso do banco e aplique a política de retenção da operação.
+
+Para testar localmente, gere o build com `VERCEL_ENV=preview VERCEL_GIT_COMMIT_REF=feature/v401-turma node preview.mjs` e rode `python tests/family_partial.py` e `node tests/portal.mjs` com as dependências de teste. A simulação do Preview não transmite contatos. O teste integrado usa Chromium e PostgreSQL local com duas sessões isoladas.
+
+Rollback pela Vercel para o deploy anterior. Antes de reverter, revogue os convites coletivos ativos no painel. Para suspender somente as novas funções no banco, preserve os dados e execute como administrador do banco.
+
+```sql
+revoke execute on function public.mb_class_issue(jsonb) from authenticated;
+revoke execute on function public.mb_class_choices(text,text,jsonb) from anon, authenticated;
+```
